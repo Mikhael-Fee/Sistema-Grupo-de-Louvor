@@ -62,3 +62,14 @@
 .people-whatsapp{color:var(--c-39754aff)}
 @media(max-width:700px){.people-grid{grid-template-columns:1fr;gap:10px}.people-person{padding:14px;gap:10px 12px}}
 .people-chips .chip.active{background:var(--text);color:var(--surface);border-color:transparent}
+/* Login e-mail and temporary password (Administração). */
+.admin-user-name small.admin-user-email{color:var(--text);margin-top:3px;overflow-wrap:anywhere}.admin-user-you{font-weight:400;font-size:12px}.admin-user-access span{display:inline-flex;align-items:center;gap:4px}
+.admin-access-warn{color:var(--c-b08b48ff)}.admin-access-ok{color:var(--c-6d895bff)}
+.admin-access-notice{margin:0 0 16px;padding:12px 15px;border-radius:9px;background:var(--green-light,var(--c-edf3f9ff));border:1px solid var(--border,var(--l-dce3ebff));font-size:13px;line-height:1.55}
+.admin-access{display:flex;flex-direction:column;gap:12px;margin-bottom:22px;padding-bottom:20px;border-bottom:1px solid var(--border,var(--l-dce3ebff))}.admin-access h3{font-size:15px;margin:0}.admin-access>.button{align-self:flex-start}
+.admin-access-email{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:9px;background:var(--surface-soft,var(--c-eef2f6ff))}.admin-access-email div{min-width:0}.admin-access-email small{display:block;font-size:12px}.admin-access-email strong{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere;margin-top:2px}
+.admin-access-facts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}.admin-access-facts li{display:flex;align-items:center;gap:7px;line-height:1.45}
+.admin-access-password{display:flex;flex-direction:column;gap:8px}.admin-access-password>small{font-size:12px;line-height:1.55}.admin-access-password>.button{align-self:flex-start}.admin-access-password-row{display:flex;gap:8px}.admin-access-password-row input{flex:1;min-width:0;border:1px solid var(--border,var(--l-dce1d7ff));border-radius:8px;padding:11px 12px;font-size:15px;min-height:44px;background:var(--c-ffffffff);color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.admin-access-note{font-size:12px;margin:0}
+.admin-access-message{display:flex;flex-direction:column;gap:10px}.admin-access-message pre{margin:0;padding:12px 14px;border-radius:9px;background:var(--surface-soft,var(--c-eef2f6ff));font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit}.admin-access-message .button{align-self:flex-start}
+@media(max-width:700px){.admin-access-password-row input{font-size:16px}}

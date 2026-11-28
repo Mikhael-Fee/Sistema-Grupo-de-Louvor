@@ -16,11 +16,13 @@ import {
   ChartNoAxesCombined,
   UserRound,
   Lightbulb,
+  KeyRound,
 } from 'lucide-react';
 import { useMinistry } from './context/MinistryContext';
 import { ROLE_LABELS } from './types';
 import LoginPage from './pages/LoginPage';
 import PasswordPage from './pages/PasswordPage';
+import { ChangePasswordForm } from './components/PasswordCard';
 import HomePage from './pages/HomePage';
 import { FormError } from './components/ui';
 import Brand from './components/Brand';
@@ -224,6 +226,24 @@ function Access({ standalone = false }: { standalone?: boolean }) {
               Verificar aprovação
             </button>
             <button className="button button-secondary" onClick={() => void signOut()}>
+              Sair
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  if (profile.mustChangePassword)
+    return (
+      <main className="standalone-page">
+        <section className="card">
+          <span className="brand-icon">
+            <KeyRound size={24} />
+          </span>
+          <h1>Crie sua senha</h1>
+          <p>Olá, {profile.name}. Você entrou com uma senha temporária. Escolha agora uma senha só sua para continuar.</p>
+          <ChangePasswordForm submitLabel="Salvar e entrar" onDone={refresh} />
+          <div className="form-actions">
+            <button className="button button-ghost" onClick={() => void signOut()}>
               Sair
             </button>
           </div>

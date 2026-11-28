@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { MinistryData, Person, Profile, Service, Song, SongSuggestion, Tag } from '../types';
+import type { AccountInfo, MinistryData, Person, Profile, Service, Song, SongSuggestion, Tag } from '../types';
 
 /** What a member may change in the team record linked to their account. */
 export interface MyPersonUpdate {
@@ -35,7 +35,15 @@ function check(error: { message: string; code?: string } | null): void {
   throw new Error(error.message);
 }
 
-type ProfileRow = { id: string; name: string; role: Profile['role']; approved: boolean; person_id: string | null; photo_url?: string };
+type ProfileRow = {
+  id: string;
+  name: string;
+  role: Profile['role'];
+  approved: boolean;
+  person_id: string | null;
+  photo_url?: string;
+  must_change_password?: boolean;
+};
 function profileFromRow(row: ProfileRow): Profile {
   return {
     id: row.id,
@@ -44,8 +52,24 @@ function profileFromRow(row: ProfileRow): Profile {
     approved: row.approved,
     personId: row.person_id ?? undefined,
     photoUrl: row.photo_url || undefined,
+    ...(row.must_change_password ? { mustChangePassword: true } : {}),
   };
 }
+
+type AccountRow = {
+  id: string;
+  email: string | null;
+  email_confirmed: boolean;
+  created_at: string | null;
+  last_sign_in_at: string | null;
+  must_change_password: boolean;
+};
+
+/** True when the database does not have this function yet (migration not applied). */
+function missingFunction(error: { code?: string; message?: string } | null): boolean {
+  return !!error && (error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message || ''));
+}
+export const ACCOUNTS_NOT_READY = 'accounts-not-ready';
 
 const AVATAR_LIMIT = 2 * 1024 * 1024;
 const AVATAR_TYPES: Record<string, string> = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpeg' };
@@ -263,7 +287,8 @@ export const repository = {
   async getProfile(userId: string): Promise<Profile> {
     const { data, error } = await client()
       .from('profiles')
-      .select('id, name, role, approved, person_id, photo_url')
+      // '*' also brings must_change_password once migration 013 exists.
+      .select('*')
       .eq('id', userId)
       .single();
     check(error);
@@ -417,4 +442,47 @@ export const repository = {
       throw new Error('Esta pessoa já está vinculada a outra conta. Desvincule a conta anterior ou escolha outra pessoa.');
     check(error);
   },
+  /** E-mail and login state of every account (admins only, migration 013). */
+  async listAccounts(): Promise<AccountInfo[]> {
+    const { data, error } = await client().rpc('admin_list_accounts');
+    if (missingFunction(error)) throw new Error(ACCOUNTS_NOT_READY);
+    check(error);
+    return ((data as AccountRow[] | null) || []).map(row => ({
+      id: row.id,
+      email: row.email || '',
+      emailConfirmed: row.email_confirmed,
+      createdAt: row.created_at || undefined,
+      lastSignInAt: row.last_sign_in_at || undefined,
+      mustChangePassword: row.must_change_password,
+    }));
+  },
+  async confirmAccountEmail(userId: string): Promise<void> {
+    const { error } = await client().rpc('admin_confirm_email', { p_user_id: userId });
+    check(error);
+  },
+  async setTemporaryPassword(userId: string, password: string): Promise<void> {
+    const { error } = await client().rpc('admin_set_temporary_password', { p_user_id: userId, p_password: password });
+    check(error);
+  },
+  /** The signed-in member chooses a new password; clears the temporary-password flag. */
+  async changeMyPassword(password: string): Promise<void> {
+    const { error } = await client().auth.updateUser({ password });
+    if (error) throw new Error(passwordError(error.message));
+    const { error: flagError } = await client().rpc('clear_my_password_change');
+    if (flagError && !missingFunction(flagError)) check(flagError);
+  },
+  async currentEmail(): Promise<string> {
+    const { data } = await client().auth.getSession();
+    return data.session?.user.email || '';
+  },
 };
+
+/** Supabase Auth answers in English; translate the usual password messages. */
+export function passwordError(message: string): string {
+  if (/different from the old/i.test(message)) return 'A nova senha precisa ser diferente da atual.';
+  if (/at least|too short|should be/i.test(message))
+    return 'A senha é fraca ou curta demais. Use pelo menos 8 caracteres, com letras e números.';
+  if (/pwned|leaked|compromised/i.test(message)) return 'Essa senha aparece em vazamentos conhecidos. Escolha outra.';
+  if (/reauthentication|nonce/i.test(message)) return 'Por segurança, saia e entre de novo antes de trocar a senha.';
+  return message;
+}

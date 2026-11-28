@@ -22,3 +22,6 @@
 .notifications-card .button{margin-top:4px;min-height:44px}
 .my-assignments{margin-top:26px}.my-assignment-card .presence-badges{display:flex;margin-top:8px}
 .theme-options{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.theme-options .button{min-height:44px}
+/* Login e senha (Meu perfil) and the forced password change. */
+.password-card{display:flex;flex-direction:column;gap:12px}.password-card h2,.password-card p{margin:0}.password-card>.button{align-self:flex-start}.password-email{color:var(--text);overflow-wrap:anywhere}
+.password-form{display:flex;flex-direction:column;gap:14px}.password-form .field{margin:0}.password-form>.button{align-self:flex-start}
