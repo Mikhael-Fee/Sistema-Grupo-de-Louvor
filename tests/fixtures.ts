@@ -28,6 +28,10 @@ export interface MockMinistry {
   /** Migration 011 rows; set to null to simulate a database without it. */
   suggestions: MockSuggestion[] | null;
   profiles: Profile[];
+  /** Migration 013 login details per account; set to null to simulate a database without it. */
+  accounts: { id: string; email: string; email_confirmed: boolean; last_sign_in_at: string | null; created_at: string }[] | null;
+  /** Temporary passwords set through admin_set_temporary_password, by account id. */
+  temporaryPasswords: Map<string, string>;
   publicAccess: boolean;
   calls: { method: string; path: string }[];
   storage: { objects: Map<string, { body: Buffer; contentType: string }> };
@@ -57,6 +61,31 @@ export async function setupMockMinistry(page: Page, role: Role = 'admin', initia
       { id: '20000000-0000-4000-8000-000000000003', name: 'Lucas', role: 'musician', approved: true },
       { id: '20000000-0000-4000-8000-000000000004', name: 'Novo membro', role: 'musician', approved: false },
     ],
+    accounts: [
+      { id: USER_ID, email: EMAIL, email_confirmed: true, last_sign_in_at: new Date().toISOString(), created_at: '2026-01-01T00:00:00Z' },
+      {
+        id: '20000000-0000-4000-8000-000000000002',
+        email: 'ana.clara@example.invalid',
+        email_confirmed: true,
+        last_sign_in_at: '2026-11-02T15:05:00Z',
+        created_at: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: '20000000-0000-4000-8000-000000000003',
+        email: 'lucas.baixo@example.invalid',
+        email_confirmed: false,
+        last_sign_in_at: null,
+        created_at: '2026-11-20T00:00:00Z',
+      },
+      {
+        id: '20000000-0000-4000-8000-000000000004',
+        email: 'novo@example.invalid',
+        email_confirmed: true,
+        last_sign_in_at: null,
+        created_at: '2026-11-25T00:00:00Z',
+      },
+    ],
+    temporaryPasswords: new Map(),
     publicAccess: false,
     suggestions: [],
     calls: [],
@@ -134,12 +163,22 @@ export async function setupMockMinistry(page: Page, role: Role = 'admin', initia
       signedIn = false;
       return route.fulfill({ status: 204, body: '' });
     }
+    if (path === 'user' && signedIn && request.method() === 'PUT') {
+      const password = (request.postDataJSON() as { password?: string } | null)?.password || '';
+      if (password.length < 8) return error(route, 'weak_password', 'Password should be at least 8 characters.', 422);
+      return respond(route, user());
+    }
     if (path === 'user' && signedIn) return respond(route, user());
     if (path === 'recover' && request.method() === 'POST') return respond(route, {});
     return error(route, 'mock_auth_unhandled', `Auth não simulado: ${request.method()} ${path}`, 401);
   });
 
-  const profileRow = (profile: Profile): Row => ({ ...profile, person_id: profile.personId ?? null, photo_url: profile.photoUrl || '' });
+  const profileRow = (profile: Profile): Row => ({
+    ...profile,
+    person_id: profile.personId ?? null,
+    photo_url: profile.photoUrl || '',
+    ...(mock.accounts ? { must_change_password: profile.mustChangePassword === true } : {}),
+  });
   const teamProfilePhotos = () =>
     mock.profiles
       .filter(
@@ -257,6 +296,37 @@ export async function setupMockMinistry(page: Page, role: Role = 'admin', initia
       if (rpc === 'get_public_access') return denied(route);
       if (rpc === 'read_public_ministry') {
         return denied(route);
+      }
+      if (['admin_list_accounts', 'admin_confirm_email', 'admin_set_temporary_password', 'clear_my_password_change'].includes(rpc)) {
+        if (!mock.accounts) return error(route, 'PGRST202', `Could not find the function public.${rpc}`, 404);
+        if (rpc === 'clear_my_password_change') {
+          if (!signedIn) return denied(route);
+          mock.profiles = put(mock.profiles, { ...actor(), mustChangePassword: false });
+          return respond(route, null);
+        }
+        if (!authorized('admin')) return denied(route);
+        if (rpc === 'admin_list_accounts')
+          return respond(
+            route,
+            mock.accounts.map(account => ({
+              ...account,
+              must_change_password: mock.profiles.find(profile => profile.id === account.id)?.mustChangePassword === true,
+            })),
+          );
+        const account = mock.accounts.find(candidate => candidate.id === body.p_user_id);
+        if (!account) return error(route, 'P0002', 'Conta não encontrada.', 400);
+        if (rpc === 'admin_confirm_email') {
+          account.email_confirmed = true;
+          return respond(route, null);
+        }
+        const password = String(body.p_password || '');
+        if (account.id === USER_ID) return error(route, '22023', 'Para trocar a sua própria senha, use Meu perfil › Ajustes.', 400);
+        if (password.length < 8) return error(route, '22023', 'A senha temporária precisa ter entre 8 e 72 caracteres.', 400);
+        account.email_confirmed = true;
+        mock.temporaryPasswords.set(account.id, password);
+        const target = mock.profiles.find(profile => profile.id === account.id)!;
+        mock.profiles = put(mock.profiles, { ...target, mustChangePassword: true });
+        return respond(route, null);
       }
       if (rpc === 'read_team_profile_photos') {
         if (!authorized('read')) return denied(route);

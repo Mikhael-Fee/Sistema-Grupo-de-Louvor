@@ -6,6 +6,17 @@ export interface Profile {
   approved: boolean;
   personId?: string;
   photoUrl?: string;
+  /** Set when an admin gave a temporary password; the member must choose a new one. */
+  mustChangePassword?: boolean;
+}
+/** Login details of an account, visible only to approved admins. */
+export interface AccountInfo {
+  id: string;
+  email: string;
+  emailConfirmed: boolean;
+  createdAt?: string;
+  lastSignInAt?: string;
+  mustChangePassword: boolean;
 }
 export interface Tag {
   id: string;

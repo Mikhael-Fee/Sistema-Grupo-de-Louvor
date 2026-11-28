@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Check, Clock3, Pencil, RefreshCw, Search, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { Check, Clock3, KeyRound, MailWarning, Pencil, RefreshCw, Search, ShieldCheck, UserCheck, Users } from 'lucide-react';
 import { useMinistry } from '../context/MinistryContext';
 import { EmptyState, FormError, Modal, PageHeader } from '../components/ui';
-import { ROLE_LABELS, type Profile, type Role } from '../types';
+import { ROLE_LABELS, type AccountInfo, type Profile, type Role } from '../types';
+import { ACCOUNTS_NOT_READY, repository } from '../lib/backend';
+import { lastAccessLabel } from '../lib/account-access';
+import AccountAccessPanel from '../components/AccountAccessPanel';
 import { normalizeSearch } from '../lib/music';
 import { getProfilePhoto } from '../lib/avatars';
 import ProfileAvatar from '../components/ProfileAvatar';
@@ -14,6 +17,8 @@ const readableError = (error: unknown) =>
 export default function AdminPage() {
   const { data, profile, listProfiles, updateProfile } = useMinistry();
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [accounts, setAccounts] = useState<Map<string, AccountInfo>>(new Map());
+  const [accountsNotice, setAccountsNotice] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [editing, setEditing] = useState<Profile | null>(null);
@@ -32,13 +37,29 @@ export default function AdminPage() {
     setLoading(true);
     setError(null);
     try {
-      setProfiles(await listProfiles());
+      const [nextProfiles] = await Promise.all([listProfiles(), loadAccounts()]);
+      setProfiles(nextProfiles);
     } catch (err) {
       setError(readableError(err));
     } finally {
       setLoading(false);
     }
   }, [isAdmin, listProfiles]);
+
+  async function loadAccounts() {
+    try {
+      const list = await repository.listAccounts();
+      setAccounts(new Map(list.map(account => [account.id, account])));
+      setAccountsNotice(null);
+    } catch (err) {
+      setAccounts(new Map());
+      setAccountsNotice(
+        readableError(err) === ACCOUNTS_NOT_READY
+          ? 'Para ver os e-mails de login e definir senhas temporárias, rode o arquivo 013_admin_account_access.sql no Supabase.'
+          : `Não foi possível carregar os e-mails de login: ${readableError(err)}`,
+      );
+    }
+  }
 
   useEffect(() => {
     void loadProfiles();
@@ -48,10 +69,11 @@ export default function AdminPage() {
     () =>
       profiles.filter(
         user =>
-          normalizeSearch(user.name).includes(normalizeSearch(query.trim())) &&
+          (normalizeSearch(user.name).includes(normalizeSearch(query.trim())) ||
+            normalizeSearch(accounts.get(user.id)?.email || '').includes(normalizeSearch(query.trim()))) &&
           (!statusFilter || (statusFilter === 'pending' ? !user.approved : user.approved)),
       ),
-    [profiles, query, statusFilter],
+    [profiles, accounts, query, statusFilter],
   );
   const approvedAdmins = profiles.filter(user => user.role === 'admin' && user.approved);
   const pendingCount = profiles.filter(user => !user.approved).length;
@@ -148,7 +170,7 @@ export default function AdminPage() {
         <label className="people-search">
           <Search size={18} aria-hidden="true" />
           <span className="people-sr-only">Buscar usuários</span>
-          <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar usuário…" />
+          <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar por nome ou e-mail…" />
         </label>
         <label className="people-function-filter">
           <span className="people-sr-only">Filtrar usuários por aprovação</span>
@@ -160,6 +182,7 @@ export default function AdminPage() {
         </label>
       </div>
       <FormError error={error} />
+      {accountsNotice && !loading && <p className="admin-access-notice">{accountsNotice}</p>}
       {loading ? (
         <div className="admin-loading card" role="status">
           Carregando usuários…
@@ -178,8 +201,11 @@ export default function AdminPage() {
               <div className="admin-user-name">
                 <ProfileAvatar name={user.name} photoUrl={getProfilePhoto(user, data)} size={37} className="admin-user-avatar" decorative />
                 <div>
-                  <strong>{user.name}</strong>
-                  {user.id === profile.id && <small className="muted">Você</small>}
+                  <strong>
+                    {user.name}
+                    {user.id === profile.id && <span className="muted admin-user-you"> · Você</span>}
+                  </strong>
+                  <AccountLine account={accounts.get(user.id)} />
                 </div>
               </div>
               <span className={`badge admin-role admin-role-${user.role}`}>{ROLE_LABELS[user.role]}</span>
@@ -235,6 +261,14 @@ export default function AdminPage() {
             if (!saving) setEditing(null);
           }}
         >
+          {accounts.get(editing.id) && (
+            <AccountAccessPanel
+              name={editing.name}
+              account={accounts.get(editing.id)!}
+              isSelf={editing.id === profile.id}
+              onChanged={next => setAccounts(current => new Map(current).set(next.id, next))}
+            />
+          )}
           <form className="form-grid" onSubmit={submit}>
             <label className="field">
               Nome
@@ -315,6 +349,29 @@ export default function AdminPage() {
           </form>
         </Modal>
       )}
+    </>
+  );
+}
+
+/** E-mail and login state under the user's name in the list. */
+function AccountLine({ account }: { account?: AccountInfo }) {
+  if (!account) return null;
+  return (
+    <>
+      <small className="admin-user-email">{account.email || 'Sem e-mail'}</small>
+      <small className="muted admin-user-access">
+        {!account.emailConfirmed ? (
+          <span className="admin-access-warn">
+            <MailWarning size={13} /> E-mail não confirmado
+          </span>
+        ) : account.mustChangePassword ? (
+          <span className="admin-access-warn">
+            <KeyRound size={13} /> Senha temporária
+          </span>
+        ) : (
+          lastAccessLabel(account.lastSignInAt)
+        )}
+      </small>
     </>
   );
 }

@@ -7,6 +7,7 @@ import { ROLE_LABELS } from '../types';
 import UnavailabilityCard from '../components/UnavailabilityCard';
 import NotificationsCard from '../components/NotificationsCard';
 import ThemeCard from '../components/ThemeCard';
+import PasswordCard from '../components/PasswordCard';
 import {
   AboutMeForm,
   HeroPhotoButton,
@@ -121,6 +122,7 @@ export default function ProfilePage() {
             <UnavailabilityCard />
             <NotificationsCard />
             <ThemeCard />
+            <PasswordCard />
           </div>
         )}
       </div>
