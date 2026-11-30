@@ -47,3 +47,21 @@ export function arrowDirection(key: string, target: EventTarget | null): 'previo
     return null;
   return key === 'ArrowLeft' ? 'previous' : 'next';
 }
+
+export type PedalAction = 'down' | 'up' | 'next' | 'previous';
+/**
+ * Page-turner pedals and keyboards in stage mode: PageDown, ↓ or Space move one screen down and,
+ * at the end of the song, open the next one; PageUp or ↑ go back up and, at the top, open the previous.
+ */
+export function pedalAction(key: string, target: EventTarget | null, atTop: boolean, atBottom: boolean): PedalAction | null {
+  const forward = key === 'PageDown' || key === 'ArrowDown' || key === ' ';
+  const back = key === 'PageUp' || key === 'ArrowUp';
+  if (!forward && !back) return null;
+  if (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
+    if (target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return null;
+    // Space on a focused button presses it, as usual.
+    if (key === ' ' && /^(BUTTON|A|SUMMARY)$/.test(target.tagName)) return null;
+  }
+  if (forward) return atBottom ? 'next' : 'down';
+  return atTop ? 'previous' : 'up';
+}

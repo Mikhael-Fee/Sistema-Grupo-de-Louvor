@@ -41,7 +41,7 @@ for (const width of [320, 350, 390]) {
     await page.getByRole('button', { name: 'Aumentar um semitom', exact: true }).click();
     await expect(page.getByLabel('Tom da visualização')).toHaveValue('Db');
     await expect(page.locator('.song-chord').filter({ hasText: /^Db$/ })).toHaveCount(2);
-    await page.getByRole('button', { name: 'Restaurar tom Bb', exact: true }).click();
+    await page.getByRole('button', { name: 'Voltar para Bb', exact: true }).click();
     await expect(page.getByLabel('Tom da visualização')).toHaveValue('Bb');
 
     await page.getByRole('button', { name: 'Somente letra', exact: true }).click();

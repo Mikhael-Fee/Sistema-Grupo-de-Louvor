@@ -106,7 +106,7 @@ for (const width of [320, 1200]) {
       'G#7(b9)/D#',
     ]);
     await expectReadableInstrumentalChords(page);
-    await page.getByRole('button', { name: 'Restaurar tom D', exact: true }).click();
+    await page.getByRole('button', { name: 'Voltar para D', exact: true }).click();
     await page.getByLabel('Tom da visualização').selectOption('E');
     await expect(
       page

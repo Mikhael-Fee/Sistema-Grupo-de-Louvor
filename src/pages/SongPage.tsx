@@ -17,6 +17,7 @@ import {
   Plus,
   Save,
   StickyNote,
+  UserRound,
   X,
 } from 'lucide-react';
 import { EmptyState, FormError } from '../components/ui';
@@ -33,15 +34,25 @@ import { pendingCurrentTabImport } from '../lib/cifra-current-tab';
 import { SongEditor } from './SongsPage';
 import { useWakeLock } from '../hooks/useWakeLock';
 import type { SetlistItem } from '../types';
-import { arrowDirection, autoscrollPixelsPerSecond, setlistPosition, setlistSongPath, swipeDirection } from '../lib/setlist-navigation';
+import {
+  arrowDirection,
+  autoscrollPixelsPerSecond,
+  pedalAction,
+  setlistPosition,
+  setlistSongPath,
+  swipeDirection,
+} from '../lib/setlist-navigation';
+import { capoOptions, readPersonal, shapeKey, suggestedCapo, writePersonal, type PersonalSetting } from '../lib/personal-key';
 
 const SPEED_KEY = 'candeia.reader.scrollSpeed';
 const FONT_KEY = 'candeia.reader.fontSize';
+/** Large enough to read the chords from a music stand. */
+const MAX_FONT = 36;
 /** The letter size chosen on this device is kept for every song. */
 function storedFontSize(): number {
   try {
     const value = Number(localStorage.getItem(FONT_KEY));
-    return value >= 14 && value <= 28 ? value : 18;
+    return value >= 14 && value <= MAX_FONT ? value : 18;
   } catch {
     return 18;
   }
@@ -66,7 +77,11 @@ export default function SongPage() {
   const service = data.services.find(item => item.id === searchParams.get('service'));
   const setlistItem = service?.repertoire.find(item => item.id === searchParams.get('item') && item.songId === id);
   const defaultKey = setlistItem?.key || song?.churchKey || 'C';
-  const [viewKey, setViewKey] = useState(defaultKey);
+  // A musician's own key opens the song from the library; inside a service the service key comes first.
+  const [personal, setPersonal] = useState<PersonalSetting>(() => (id ? readPersonal(id) : {}));
+  const [viewKey, setViewKey] = useState(() => (!setlistItem && personal.key) || defaultKey);
+  const [capoOpen, setCapoOpen] = useState(false);
+  const capo = personal.capo ?? 0;
   const [showChords, setShowChords] = useState(true);
   const [fontSize, setFontSize] = useState(storedFontSize);
   const [reading, setReading] = useState(Boolean((location.state as { reading?: boolean } | null)?.reading));
@@ -87,9 +102,11 @@ export default function SongPage() {
   }, [editing, id, profile?.id, canEditLibrary, navigate]);
 
   useEffect(() => {
-    setViewKey(defaultKey);
+    const mine = id ? readPersonal(id) : {};
+    setPersonal(mine);
+    setViewKey((!setlistItem && mine.key) || defaultKey);
     setSaveError(null);
-  }, [id, defaultKey]);
+  }, [id, defaultKey, setlistItem?.id]);
   useEffect(() => {
     setSaved(false);
   }, [id]);
@@ -198,7 +215,35 @@ export default function SongPage() {
       if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };
   }, [reading, song?.id]);
-  const content = useMemo(() => (song ? transposeContent(cleanChordSheet(song.content), song.originalKey, viewKey) : ''), [song, viewKey]);
+  // Reading mode also fills the whole screen, where the browser allows it (not on iPhone).
+  useEffect(() => {
+    if (reading) return;
+    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+  }, [reading]);
+  useEffect(
+    () => () => {
+      if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+    },
+    [],
+  );
+  const toggleReading = () => {
+    const next = !reading;
+    setReading(next);
+    if (next && !document.fullscreenElement) void document.documentElement.requestFullscreen?.()?.catch(() => {});
+  };
+  const playedKey = shapeKey(viewKey, capo);
+  const content = useMemo(
+    () => (song ? transposeContent(cleanChordSheet(song.content), song.originalKey, playedKey) : ''),
+    [song, playedKey],
+  );
+  const updatePersonal = (next: PersonalSetting) => {
+    if (song) setPersonal(writePersonal(song.id, next));
+  };
+  const keepMyKey = () => updatePersonal({ ...personal, key: viewKey });
+  const forgetMyKey = () => {
+    updatePersonal({ ...personal, key: undefined });
+    changeKey(defaultKey);
+  };
   const changeKey = (key: string) => {
     setViewKey(key);
     setSaved(false);
@@ -274,6 +319,30 @@ export default function SongPage() {
       page.removeEventListener('touchcancel', onCancel);
     };
   }, [service?.id, previousStep?.id, nextStep?.id, reading, editing, navigate, song?.id]);
+  // Page-turner pedal (or keyboard) in reading mode: one screen down per press, then the next song.
+  useEffect(() => {
+    const reader = readerRef.current;
+    if (!reading || !reader || editing) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (document.querySelector('dialog[open]')) return;
+      const atTop = reader.scrollTop <= 2;
+      const atBottom = reader.scrollTop + reader.clientHeight >= reader.scrollHeight - 2;
+      const action = pedalAction(event.key, event.target, atTop, atBottom);
+      if (!action) return;
+      event.preventDefault();
+      if (action === 'next' || action === 'previous') {
+        const target = action === 'next' ? nextStep : previousStep;
+        if (service && target) navigate(setlistSongPath(service.id, target), { state: { reading: true } });
+        return;
+      }
+      setScrolling(false);
+      const page = Math.max(120, reader.clientHeight * 0.7);
+      reader.scrollBy({ top: action === 'down' ? page : -page, behavior: 'smooth' });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [reading, editing, service?.id, previousStep?.id, nextStep?.id, navigate, song?.id]);
 
   if (!song)
     return (
@@ -300,6 +369,8 @@ export default function SongPage() {
   const referenceVideoUrl = serviceVideoUrl || normalizeYouTubeUrl(song.youtubeUrl);
   const cifraClubUrl = cifraClubUrlFromNotes(song.notes) || cifraClubSearchUrl(song.title, song.artist);
   const position = stagePosition;
+  const referenceName = setlistItem ? 'do culto' : 'da igreja';
+  const capoTip = suggestedCapo(viewKey);
   const stepTitle = (item: SetlistItem) => data.songs.find(candidate => candidate.id === item.songId)?.title || 'Música do repertório';
   const serviceLabel = service
     ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'long' }).format(new Date(`${service.date}T12:00:00`))
@@ -429,6 +500,19 @@ export default function SongPage() {
               <span>Somente letra</span>
             </button>
           </div>
+          {showChords && (
+            <button
+              type="button"
+              className={`song-capo-button ${capo ? 'active' : ''}`}
+              aria-expanded={capoOpen}
+              aria-controls="song-capo-panel"
+              title="Capotraste: veja as formas para tocar com capo"
+              onClick={() => setCapoOpen(value => !value)}
+            >
+              <span>Capo</span>
+              <strong>{capo || '–'}</strong>
+            </button>
+          )}
           <div className="song-reader-controls">
             <div className="song-key-control">
               <button className="icon-button" aria-label="Diminuir um semitom" onClick={() => stepKey(-1)}>
@@ -458,8 +542,8 @@ export default function SongPage() {
               <button
                 className="icon-button"
                 aria-label="Aumentar tamanho da letra"
-                disabled={fontSize >= 28}
-                onClick={() => setFontSize(size => Math.min(28, size + 2))}
+                disabled={fontSize >= MAX_FONT}
+                onClick={() => setFontSize(size => Math.min(MAX_FONT, size + 2))}
               >
                 <span className="song-large-a">A</span>
               </button>
@@ -469,17 +553,61 @@ export default function SongPage() {
               aria-label={reading ? 'Sair do modo leitura' : 'Entrar no modo leitura'}
               title={reading ? 'Sair do modo leitura' : 'Modo leitura'}
               aria-pressed={reading}
-              onClick={() => setReading(value => !value)}
+              onClick={toggleReading}
             >
               {reading ? <X size={18} /> : <Maximize2 size={18} />}
             </button>
           </div>
         </div>
+        {capoOpen && showChords && (
+          <div className="song-capo-panel" id="song-capo-panel" role="group" aria-label="Capotraste">
+            <div className="song-capo-head">
+              <div>
+                <strong>Capotraste</strong>
+                <p>
+                  Escolha a casa e veja as formas para tocar. O som continua em <b>{viewKey}</b> e fica guardado só neste aparelho.
+                </p>
+              </div>
+              <button type="button" className="icon-button" aria-label="Fechar capotraste" onClick={() => setCapoOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="song-capo-options">
+              {capoOptions(viewKey).map(option => (
+                <button
+                  type="button"
+                  key={option.capo}
+                  className={`song-capo-option ${option.capo === capo ? 'active' : ''} ${option.easy ? 'easy' : ''}`}
+                  aria-pressed={option.capo === capo}
+                  aria-label={
+                    option.capo ? `Capo na ${option.capo}ª casa, formas de ${option.shape}` : `Sem capo, formas de ${option.shape}`
+                  }
+                  onClick={() => updatePersonal({ ...personal, capo: option.capo })}
+                >
+                  <small>{option.capo ? `${option.capo}ª casa` : 'Sem capo'}</small>
+                  <strong>{option.shape}</strong>
+                </button>
+              ))}
+            </div>
+            <p className="song-capo-tip">
+              <span className="song-capo-dot" aria-hidden="true" />
+              {capoTip
+                ? `Formas mais fáceis (C, G, D, A, E). Dica: capo na ${capoTip.capo}ª casa e toque como ${capoTip.shape}.`
+                : `Formas mais fáceis (C, G, D, A, E). Em ${viewKey} já dá para tocar sem capo.`}
+            </p>
+          </div>
+        )}
         <div className="song-reader-context">
           <span>{reading ? song.title : showChords ? 'Letra e cifra' : 'Somente letra'}</span>
           <span>
             Tom <strong>{viewKey}</strong>
-            {viewKey !== defaultKey && <span className="song-temporary"> · visualização</span>}
+            {showChords && capo > 0 && (
+              <span className="song-capo-context">
+                {' '}
+                · Capo {capo} · formas de <strong>{playedKey}</strong>
+              </span>
+            )}
+            {viewKey !== defaultKey && <span className="song-temporary"> · {viewKey === personal.key ? 'meu tom' : 'só para você'}</span>}
           </span>
         </div>
         <div className={`song-sheet ${showChords ? 'song-sheet-chords' : ''}`} style={{ fontSize: `${fontSize}px` }}>
@@ -549,8 +677,10 @@ export default function SongPage() {
                   to={setlistSongPath(service.id, position.next)}
                   state={{ reading }}
                   aria-label="Próxima música do repertório"
+                  title="Também com a seta →, PageDown ou um pedal Bluetooth"
                 >
                   <span>Próxima</span>
+                  {reading && <span className="song-stage-next-title">{stepTitle(position.next)}</span>}
                   <ChevronRight size={18} />
                 </Link>
               ) : (
@@ -559,14 +689,47 @@ export default function SongPage() {
             ) : null}
           </nav>
         )}
-        {!reading && viewKey !== defaultKey && (
+        {!reading && viewKey !== defaultKey && viewKey !== personal.key && (
           <div className="song-reader-footer">
             <span>
-              <Check size={14} />A troca de tom altera apenas sua visualização.
+              <Check size={14} />
+              Só você vê em {viewKey}. O tom {referenceName} continua {defaultKey}.
             </span>
-            <button className="button button-ghost" onClick={() => changeKey(defaultKey)}>
-              Restaurar tom {defaultKey}
-            </button>
+            <div className="song-reader-footer-actions">
+              <button className="button button-secondary" onClick={keepMyKey}>
+                <Save size={14} />
+                Guardar {viewKey} como meu tom
+              </button>
+              <button className="button button-ghost" onClick={() => changeKey(defaultKey)}>
+                Voltar para {defaultKey}
+              </button>
+            </div>
+          </div>
+        )}
+        {!reading && personal.key && personal.key !== defaultKey && (viewKey === personal.key || viewKey === defaultKey) && (
+          <div className="song-reader-footer song-reader-footer-mine">
+            <span>
+              <UserRound size={14} />
+              {viewKey === personal.key
+                ? `Seu tom para esta música é ${personal.key}, guardado neste aparelho. O tom ${referenceName} é ${defaultKey}.`
+                : `Você guardou ${personal.key} como seu tom para esta música.`}
+            </span>
+            <div className="song-reader-footer-actions">
+              {viewKey === personal.key ? (
+                <>
+                  <button className="button button-ghost" onClick={() => changeKey(defaultKey)}>
+                    Ver em {defaultKey}
+                  </button>
+                  <button className="button button-ghost" onClick={forgetMyKey}>
+                    Esquecer meu tom
+                  </button>
+                </>
+              ) : (
+                <button className="button button-secondary" onClick={() => changeKey(personal.key!)}>
+                  Ver no meu tom ({personal.key})
+                </button>
+              )}
+            </div>
           </div>
         )}
       </section>
