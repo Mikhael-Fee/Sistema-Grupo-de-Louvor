@@ -15,6 +15,8 @@ import {
   Music2,
   Pencil,
   PlayCircle,
+  Printer,
+  CircleAlert,
   Plus,
   Search,
   Sparkles,
@@ -36,6 +38,7 @@ import { buildServiceShareText, whatsappShareUrl } from '../lib/service-share';
 import PresenceButtons, { StatusBadge } from '../components/PresenceButtons';
 import { presenceSummary, unavailableOn } from '../lib/presence';
 import { singerKeys } from '../lib/member-profile';
+import { isPendingChords } from '../lib/suggestions';
 import '../components/member-profile.css';
 import type { Assignment, Person, Service, SetlistItem, Song } from '../types';
 import {
@@ -448,6 +451,10 @@ export default function ServicePage() {
   const summary = presenceEnabled ? presenceSummary(service.assignments, isUnavailable) : null;
   const myAssignments = presenceEnabled ? service.assignments.filter(item => item.personId === profile?.personId) : [];
   const firstItem = service.repertoire[0];
+  const pendingInService = service.repertoire.filter(item => {
+    const song = data.songs.find(candidate => candidate.id === item.songId);
+    return song ? isPendingChords(song) : false;
+  }).length;
   const scheduledPeople = service.assignments.map(assignment => data.people.find(person => person.id === assignment.personId));
   const peopleCount = new Set(service.assignments.map(item => item.personId)).size;
   // The system share sheet hands the exact text (with line breaks) to the WhatsApp app.
@@ -624,6 +631,11 @@ export default function ServicePage() {
                   >
                     <Copy size={16} /> Copiar texto da escala
                   </button>
+                  {service.repertoire.length > 0 && (
+                    <Link role="menuitem" to={`/cultos/${service.id}/imprimir`} onClick={closeMenu}>
+                      <Printer size={16} /> Repertório em PDF
+                    </Link>
+                  )}
                   {canPlan && (
                     <>
                       <button
@@ -725,6 +737,17 @@ export default function ServicePage() {
                 </button>
               </div>
             )}
+            {pendingInService > 0 && (
+              <p className="culto-pending-notice" role="status">
+                <CircleAlert size={16} aria-hidden="true" />
+                <span>
+                  {pendingInService === 1
+                    ? 'Uma música deste repertório ainda está'
+                    : `${pendingInService} músicas deste repertório ainda estão`}{' '}
+                  sem cifra. <Link to="/musicas">Ver cifras pendentes</Link>
+                </span>
+              </p>
+            )}
             {service.repertoire.length ? (
               <ol className="service-setlist culto-setlist">
                 {service.repertoire.map((item, index) => {
@@ -773,6 +796,7 @@ export default function ServicePage() {
                           {song?.title || 'Música indisponível'}
                         </Link>
                         <p className="service-item-artist">{song?.artist || 'Consulte a biblioteca'}</p>
+                        {song && isPendingChords(song) && <small className="culto-song-pending">Cifra pendente</small>}
                         {item.notes && <p className="service-item-note">{item.notes}</p>}
                       </div>
                       <span className="service-key">

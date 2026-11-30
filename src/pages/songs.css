@@ -112,3 +112,76 @@
   .song-page:not(.song-reading)>.song-setlist-nav{grid-area:nav}
 }
 .songs-name small.songs-pending{display:inline-block;margin-top:6px;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:650;background:var(--c-fff3e5ff);color:var(--c-a34712ff)}
+/* Package 2 of the design review: compact library rows on the phone, a cleaner song page with grouped actions,
+   the song editor full screen on the phone with Save always visible, and the "Cifras pendentes" card. */
+.song-actions{display:flex;flex-wrap:wrap;gap:8px;flex-shrink:0}
+.song-actions .song-action{min-height:42px;padding:8px 14px;font-size:13px;gap:7px;text-decoration:none}
+.song-header{margin-bottom:12px}
+.song-meta{margin-bottom:18px}
+.song-reader-context>span:first-child{font-weight:600;color:var(--text)}
+.song-reader-footer{background:var(--flame-soft);border-top-color:var(--border)}
+.song-history-anchor{scroll-margin-top:90px}
+.song-history-anchor>.song-history{margin-top:22px}
+@media(max-width:700px){
+  .song-back{margin-bottom:14px}
+  .song-header{gap:12px;margin-bottom:10px}
+  .song-heading{gap:0}
+  .song-title-icon{display:none}
+  .song-heading h1{font-size:24px;margin:4px 0 2px}
+  .song-heading .eyebrow{font-size:10px}
+  .song-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));width:100%;gap:6px}
+  .song-actions .song-action{min-height:44px;padding:8px 6px;justify-content:center;font-size:12px;margin:0}
+  .song-meta{gap:8px 10px;margin-bottom:14px}
+  .song-history-anchor{scroll-margin-top:70px}
+}
+.songs-pending-card{padding:16px 18px!important;margin-bottom:20px;border-color:var(--border)}
+.songs-pending-urgent{border-color:var(--flame);background:var(--flame-soft)}
+.songs-pending-heading{display:flex;align-items:flex-start;gap:12px}
+.songs-pending-icon{display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;border-radius:10px;background:var(--flame-soft);color:var(--flame)}
+.songs-pending-urgent .songs-pending-icon{background:var(--surface)}
+.songs-pending-heading h2{display:flex;align-items:center;gap:8px;margin:0;font-size:15px}
+.songs-pending-heading h2>span{font-size:12px;padding:2px 7px;border-radius:6px;background:var(--flame);color:var(--surface)}
+.songs-pending-heading p{margin:3px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
+.songs-pending-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.songs-pending-list li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.songs-pending-song{flex:1;min-width:150px;color:inherit;text-decoration:none}
+.songs-pending-song strong{display:block;font-size:14px}
+.songs-pending-song small{display:block;font-size:12px;color:var(--muted)}
+.songs-pending-service{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;font-size:12px;font-weight:650;background:var(--flame-soft);color:var(--c-a34712ff);text-decoration:none}
+.songs-pending-add{min-height:40px;font-size:13px}
+.songs-pending-more{margin-top:8px;font-size:13px}
+@media(max-width:700px){
+  .songs-pending-card{padding:14px!important;margin-bottom:16px}
+  .songs-pending-list li{padding:10px}
+  .songs-pending-add{flex:1 1 100%;justify-content:center;min-height:44px}
+  .songs-list .songs-row{grid-template-columns:minmax(0,1fr) auto auto;column-gap:4px;row-gap:2px;padding:8px 6px 8px 12px;align-items:center}
+  .songs-list .songs-name{grid-column:1;grid-row:1;gap:10px}
+  .songs-list .songs-cover{width:36px;height:36px;border-radius:9px}
+  .songs-list .songs-cover svg{width:18px;height:18px}
+  .songs-list .songs-name strong{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .songs-list .songs-name small{margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .songs-list .songs-name small.songs-pending{margin-top:3px;padding:1px 6px}
+  .songs-list .songs-key{grid-column:2;grid-row:1;align-items:center}
+  .songs-list .songs-key-badge{min-width:30px;padding:3px 6px}
+  .songs-list .songs-row-actions{grid-column:3;grid-row:1;justify-self:end;gap:0}
+  .songs-list .songs-row-tags{grid-column:1/-1;grid-row:2;flex-wrap:nowrap;overflow:hidden;gap:5px;padding-left:46px;padding-bottom:2px}
+  .songs-list .songs-row-tags .songs-tag{flex-shrink:0;padding:1px 6px;font-size:11px}
+  .songs-list .songs-row-tags:not(:has(.songs-tag)){display:none}
+}
+@media(max-width:380px){
+  .songs-list .songs-cover{display:none}
+  .songs-list .songs-row-tags{padding-left:0}
+}
+/* Song editor: Save always visible; full screen on the phone. */
+.modal-sheet{background:var(--surface)}
+.songs-editor-footer{position:sticky;bottom:-28px;z-index:3;margin:20px -28px -28px;padding:12px 28px 16px;background:var(--surface);border-top:1px solid var(--border)}
+.songs-editor-footer .form-actions{margin-top:0}
+.songs-editor-footer .form-error{margin:0 0 10px}
+@media(max-width:1000px){.songs-editor-footer{bottom:-21px;margin:20px -21px -21px;padding:12px 21px 16px}}
+@media(max-width:700px){
+  .modal.modal-sheet{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;padding:0 16px;box-shadow:none}
+  .modal-sheet>.modal-heading{position:sticky;top:0;z-index:4;margin:0 -16px 16px;padding:max(12px,env(safe-area-inset-top)) 16px 12px;background:var(--surface);border-bottom:1px solid var(--border)}
+  .modal-sheet .songs-editor-footer{bottom:0;margin:20px -16px 0;padding:10px 16px max(12px,env(safe-area-inset-bottom))}
+  .modal-sheet .songs-editor-footer .form-actions{flex-wrap:nowrap}
+  .modal-sheet .songs-editor-footer .button{flex:1;justify-content:center;min-height:46px}
+}

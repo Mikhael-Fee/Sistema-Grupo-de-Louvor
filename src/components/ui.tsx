@@ -38,11 +38,14 @@ export function Modal({
   children,
   onClose,
   wide = false,
+  className = '',
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  /** Extra class for the dialog, such as `modal-sheet` (full screen on the phone, with fixed heading and actions). */
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -54,7 +57,7 @@ export function Modal({
     <dialog
       ref={ref}
       aria-label={title}
-      className={`modal ${wide ? 'modal-wide' : ''}`}
+      className={`modal ${wide ? 'modal-wide' : ''} ${className}`.trim()}
       onCancel={event => {
         event.preventDefault();
         onClose();

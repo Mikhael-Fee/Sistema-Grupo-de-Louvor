@@ -42,6 +42,7 @@ const CifraMobileImportPage = lazy(() => import('./pages/CifraMobileImportPage')
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const SuggestionsPage = lazy(() => import('./pages/SuggestionsPage'));
+const ServicePrintPage = lazy(() => import('./pages/ServicePrintPage'));
 
 const links = [
   { path: '/', label: 'Início', icon: House },
@@ -271,6 +272,7 @@ export default function App() {
         <Route path="/redefinir-senha" element={<PasswordPage />} />
         <Route element={<Access standalone />}>
           <Route path="/conectar-cifra-club" element={<CifraBrowserPage />} />
+          <Route path="/cultos/:id/imprimir" element={<ServicePrintPage />} />
         </Route>
         <Route element={<Access />}>
           <Route index element={<HomePage />} />
