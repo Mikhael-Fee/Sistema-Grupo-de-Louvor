@@ -9,6 +9,7 @@ import {
   Pause,
   Play,
   FileText,
+  History,
   Maximize2,
   Minus,
   Music2,
@@ -22,9 +23,9 @@ import { EmptyState, FormError } from '../components/ui';
 import YoutubeVideoCard from '../components/YoutubeVideoCard';
 import SongHistoryCard from '../components/SongHistoryCard';
 import { useMinistry } from '../context/MinistryContext';
-import { chordSegments, KEYS, stripChords, transposeContent } from '../lib/music';
+import { KEYS, transposeContent } from '../lib/music';
 import { cleanChordSheet } from '../lib/cifraclub';
-import { sectionLabel } from '../lib/song-sections';
+import ChordSheet from '../components/ChordSheet';
 import { normalizeYouTubeUrl } from '../lib/youtube';
 import { cifraClubUrlFromNotes, cifraClubSearchUrl } from '../lib/song-search';
 import { isFirefoxInstalledApp } from '../lib/cifra-browser';
@@ -359,20 +360,44 @@ export default function SongPage() {
           <header className="song-header">
             <div className="song-heading">
               <span className="song-title-icon">
-                <Music2 size={27} />
+                <Music2 size={24} />
               </span>
               <div>
                 <p className="eyebrow">{setlistItem && service ? `${service.type} · ${serviceLabel}` : 'BIBLIOTECA DE MÚSICAS'}</p>
                 <h1>{song.title}</h1>
-                <p className="song-artist">{song.artist}</p>
+                {song.artist && <p className="song-artist">{song.artist}</p>}
               </div>
             </div>
-            {canEditLibrary && (
-              <button className="button button-secondary" onClick={() => setEditing(true)}>
-                <Pencil size={16} />
-                Editar música
-              </button>
-            )}
+            <div className="song-actions" role="group" aria-label="Ações da música">
+              {canEditLibrary && (
+                <button className="button button-secondary song-action" aria-label="Editar música" onClick={() => setEditing(true)}>
+                  <Pencil size={16} />
+                  <span>Editar</span>
+                </button>
+              )}
+              <a
+                className="button button-secondary song-action"
+                href={cifraClubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Abrir Cifra Club"
+                title="Consulte a referência no Cifra Club"
+              >
+                <ExternalLink size={16} />
+                <span>Cifra Club</span>
+              </a>
+              <a
+                className="button button-secondary song-action"
+                href="#historico"
+                onClick={event => {
+                  event.preventDefault();
+                  document.getElementById('historico')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+              >
+                <History size={16} />
+                <span>Histórico</span>
+              </a>
+            </div>
           </header>
           <div className="song-meta">
             <span>
@@ -393,15 +418,6 @@ export default function SongPage() {
         </>
       )}
       <section className="card song-reader">
-        {!reading && (
-          <div className="song-source-link">
-            <span>Consulte a referência no Cifra Club</span>
-            <a className="button button-secondary" href={cifraClubUrl} target="_blank" rel="noopener noreferrer">
-              Abrir Cifra Club
-              <ExternalLink size={15} />
-            </a>
-          </div>
-        )}
         <div className="song-reader-toolbar">
           <div className="song-content-tabs" role="group" aria-label="Tipo de visualização">
             <button className={showChords ? 'active' : ''} aria-pressed={showChords} onClick={() => setShowChords(true)}>
@@ -460,64 +476,14 @@ export default function SongPage() {
           </div>
         </div>
         <div className="song-reader-context">
-          <span>{reading ? song.title : 'Prepare o coração. Acompanhe a canção.'}</span>
+          <span>{reading ? song.title : showChords ? 'Letra e cifra' : 'Somente letra'}</span>
           <span>
             Tom <strong>{viewKey}</strong>
             {viewKey !== defaultKey && <span className="song-temporary"> · visualização</span>}
           </span>
         </div>
         <div className={`song-sheet ${showChords ? 'song-sheet-chords' : ''}`} style={{ fontSize: `${fontSize}px` }}>
-          {showChords ? (
-            content.split('\n').map((line, lineIndex) => {
-              const section = sectionLabel(line);
-              const rest = section ? section.rest : line;
-              const chords = rest.length
-                ? chordSegments(rest)
-                    .filter(segment => segment.chord || segment.text)
-                    .map((segment, index) => (
-                      <span
-                        className={`song-segment${segment.chord && !segment.text.trim() ? ' song-segment-instrumental' : ''}`}
-                        key={index}
-                      >
-                        <span className="song-chord">{segment.chord || '\u00a0'}</span>
-                        <span className="song-lyric">{segment.text}</span>
-                      </span>
-                    ))
-                : null;
-              if (section)
-                return (
-                  <div className="song-line song-section-line" key={lineIndex}>
-                    <span className="song-section-label">{section.label}</span>
-                    {chords}
-                  </div>
-                );
-              return (
-                <div className="song-line" key={lineIndex}>
-                  {chords ?? <span className="song-blank-line">&nbsp;</span>}
-                </div>
-              );
-            })
-          ) : (
-            <div className="song-lyrics-only">
-              {stripChords(content)
-                .split('\n')
-                .map((line, lineIndex) => {
-                  const section = sectionLabel(line);
-                  return section ? (
-                    <span className="song-section-line" key={lineIndex}>
-                      <span className="song-section-label">{section.label}</span>
-                      {section.rest && ` ${section.rest}`}
-                      {'\n'}
-                    </span>
-                  ) : (
-                    <span key={lineIndex}>
-                      {line}
-                      {'\n'}
-                    </span>
-                  );
-                })}
-            </div>
-          )}
+          <ChordSheet content={content} showChords={showChords} />
         </div>
         {(reading || position) && (
           <nav className={`song-stage-bar ${reading ? 'song-stage-floating' : ''}`} aria-label="Controles de palco">
@@ -593,12 +559,12 @@ export default function SongPage() {
             ) : null}
           </nav>
         )}
-        {!reading && (
+        {!reading && viewKey !== defaultKey && (
           <div className="song-reader-footer">
             <span>
               <Check size={14} />A troca de tom altera apenas sua visualização.
             </span>
-            <button className="button button-ghost" disabled={viewKey === defaultKey} onClick={() => changeKey(defaultKey)}>
+            <button className="button button-ghost" onClick={() => changeKey(defaultKey)}>
               Restaurar tom {defaultKey}
             </button>
           </div>
@@ -658,7 +624,9 @@ export default function SongPage() {
               </section>
             )}
           </div>
-          <SongHistoryCard songId={song.id} />
+          <div id="historico" className="song-history-anchor">
+            <SongHistoryCard songId={song.id} />
+          </div>
         </>
       )}
       {editing && <SongEditor song={song} onClose={() => setEditing(false)} />}

@@ -28,6 +28,7 @@ import { unavailableOn } from '../lib/presence';
 import { servicesInMonth, singerKeys } from '../lib/member-profile';
 import '../components/member-profile.css';
 import { SERVICE_TYPES, type Assignment, type Person, type Service, type SetlistItem, type Song } from '../types';
+import { isPendingChords } from '../lib/suggestions';
 import './services.css';
 
 export function formatServiceDate(date: string, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' }) {
@@ -164,6 +165,7 @@ export function RepertoirePicker({
                 <strong>{song.title}</strong>
                 <small>{song.artist}</small>
                 {included && <small>Já no repertório</small>}
+                {isPendingChords(song) && <small className="service-song-pending">Cifra pendente: adicione antes do ensaio</small>}
                 {(() => {
                   const keys = singerKeys(data, service, song.id);
                   return keys.length ? (

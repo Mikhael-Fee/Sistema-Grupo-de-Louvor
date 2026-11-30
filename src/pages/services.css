@@ -105,3 +105,4 @@
   .services-calendar .calendar-day-event .calendar-day-mobile-count{background:var(--c-74529cff)}
   .services-calendar .calendar-day-filtered .calendar-day-mobile-count{background:var(--muted)}
 }
+.service-song-option small.service-song-pending{color:var(--c-a34712ff);font-weight:650}

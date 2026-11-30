@@ -104,3 +104,9 @@
   .culto-editing .culto-song{padding:10px 8px}
   .culto-presence-card{padding:14px 15px}
 }
+.culto-menu a{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:10px;color:var(--text);font-size:14px;font-weight:600;text-decoration:none}
+.culto-menu a:hover,.culto-menu a:focus-visible{background:var(--green-light)}
+.culto-song-pending{display:inline-block;margin-top:5px;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:650;background:var(--flame-soft);color:var(--c-a34712ff)}
+.culto-pending-notice{display:flex;align-items:flex-start;gap:8px;margin:0 0 14px;padding:10px 12px;border:1px solid var(--flame);border-radius:10px;background:var(--flame-soft);font-size:13px;line-height:1.5;color:var(--text)}
+.culto-pending-notice>svg{flex-shrink:0;margin-top:2px;color:var(--flame)}
+.culto-pending-notice a{color:var(--flame);font-weight:650}

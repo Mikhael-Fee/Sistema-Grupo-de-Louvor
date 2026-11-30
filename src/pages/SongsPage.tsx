@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
+  CalendarClock,
+  CircleAlert,
   Check,
   Download,
   ExternalLink,
@@ -48,6 +50,8 @@ import { normalizeYouTubeUrl } from '../lib/youtube';
 import type { Song } from '../types';
 import { findLyricsMatch, type LyricsMatch } from '../lib/lyrics-search';
 import { isPendingChords } from '../lib/suggestions';
+import { pendingChordSongs, type PendingChordSong } from '../lib/pending-chords';
+import { ministryToday } from '../lib/analytics';
 import './songs.css';
 
 function blankSong(): Song {
@@ -489,7 +493,7 @@ export function SongEditor({
   }
 
   return (
-    <Modal title={song ? 'Editar música' : 'Nova música'} onClose={onClose} wide>
+    <Modal title={song ? 'Editar música' : 'Nova música'} onClose={onClose} wide className="modal-sheet">
       <form onSubmit={submit} noValidate className="songs-editor">
         {hasDraft && (
           <p className="songs-draft-note" role="status">
@@ -879,26 +883,97 @@ export function SongEditor({
           />
         </label>
         <SongTagPicker tags={data.tags} selected={draft.tagIds} onChange={tagIds => setDraft(current => ({ ...current, tagIds }))} />
-        <FormError error={error} />
-        <div className="form-actions">
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => {
-              discardDraft();
-              discardPastedSource();
-              discardKeyPreference();
-              onClose();
-            }}
-          >
-            Cancelar
-          </button>
-          <button type="submit" className="button button-primary" disabled={saving || busy}>
-            {saving ? 'Salvando…' : 'Salvar música'}
-          </button>
+        <div className="songs-editor-footer">
+          <FormError error={error} />
+          <div className="form-actions">
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => {
+                discardDraft();
+                discardPastedSource();
+                discardKeyPreference();
+                onClose();
+              }}
+            >
+              Cancelar
+            </button>
+            <button type="submit" className="button button-primary" disabled={saving || busy}>
+              {saving ? 'Salvando…' : 'Salvar música'}
+            </button>
+          </div>
         </div>
       </form>
     </Modal>
+  );
+}
+
+const PENDING_SHOWN = 3;
+const shortServiceDate = (date: string) =>
+  new Intl.DateTimeFormat('pt-BR', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })
+    .format(new Date(`${date}T12:00:00Z`))
+    .replace(/\./g, '');
+
+/** Songs approved in Sugestões that still have no chords; the ones already in an upcoming service come first. */
+function PendingChordsCard({
+  items,
+  canEdit,
+  disabled,
+  onEdit,
+}: {
+  items: PendingChordSong[];
+  canEdit: boolean;
+  disabled: boolean;
+  onEdit: (song: Song) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const urgent = items.filter(item => item.nextService).length;
+  const shown = expanded ? items : items.slice(0, PENDING_SHOWN);
+  return (
+    <section className={`card songs-pending-card ${urgent ? 'songs-pending-urgent' : ''}`} aria-labelledby="songs-pending-title">
+      <div className="songs-pending-heading">
+        <span className="songs-pending-icon" aria-hidden="true">
+          <CircleAlert size={18} />
+        </span>
+        <div>
+          <h2 id="songs-pending-title">
+            Cifras pendentes <span>{items.length}</span>
+          </h2>
+          <p>
+            {urgent
+              ? `${urgent === 1 ? 'Uma delas já está' : `${urgent} delas já estão`} no repertório de um culto. Adicione a cifra antes do ensaio.`
+              : 'Louvores aprovados nas Sugestões que ainda esperam a letra e os acordes.'}
+          </p>
+        </div>
+      </div>
+      <ul className="songs-pending-list">
+        {shown.map(({ song, nextService }) => (
+          <li key={song.id}>
+            <Link to={`/musicas/${song.id}`} className="songs-pending-song">
+              <strong>{song.title}</strong>
+              {song.artist && <small>{song.artist}</small>}
+            </Link>
+            {nextService && (
+              <Link to={`/cultos/${nextService.id}`} className="songs-pending-service">
+                <CalendarClock size={14} aria-hidden="true" />
+                No culto de {shortServiceDate(nextService.date)}
+              </Link>
+            )}
+            {canEdit && (
+              <button type="button" className="button button-secondary songs-pending-add" disabled={disabled} onClick={() => onEdit(song)}>
+                <Pencil size={15} />
+                Adicionar cifra
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {items.length > PENDING_SHOWN && (
+        <button type="button" className="button button-ghost songs-pending-more" onClick={() => setExpanded(value => !value)}>
+          {expanded ? 'Mostrar menos' : `Ver todas (${items.length})`}
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -962,6 +1037,7 @@ export default function SongsPage() {
     setKeyFilter('');
     setSelectedTags([]);
   };
+  const pending = useMemo(() => pendingChordSongs(data.songs, data.services, ministryToday()), [data.songs, data.services]);
   const usedBy = deleting ? data.services.filter(service => service.repertoire.some(item => item.songId === deleting.id)).length : 0;
 
   useEffect(() => {
@@ -1078,6 +1154,7 @@ export default function SongsPage() {
           {data.tags.length} {data.tags.length === 1 ? 'etiqueta' : 'etiquetas'}
         </span>
       </div>
+      {pending.length > 0 && <PendingChordsCard items={pending} canEdit={canEditLibrary} disabled={resuming} onEdit={openEditor} />}
       <section className="card songs-filters" aria-label="Filtros de músicas">
         <div className="songs-filter-row">
           <label className="songs-search">
