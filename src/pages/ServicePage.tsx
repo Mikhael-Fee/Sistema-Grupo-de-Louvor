@@ -998,7 +998,7 @@ export default function ServicePage() {
         </div>
       </div>
       {dialog === 'edit' && (
-        <Modal wide title="Editar culto" onClose={close}>
+        <Modal wide className="modal-sheet service-sheet" title="Editar culto" onClose={close}>
           <ServiceForm
             initial={service}
             busy={disabled}

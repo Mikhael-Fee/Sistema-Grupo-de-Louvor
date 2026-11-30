@@ -30,7 +30,8 @@ interface MinistryContextValue {
   restorePerson(id: string): Promise<void>;
   saveTag(tag: Tag): Promise<void>;
   deleteTag(id: string): Promise<void>;
-  saveService(service: Service): Promise<void>;
+  /** `repeats` are saved in the same operation (weekly copies made when creating a service). */
+  saveService(service: Service, repeats?: Service[]): Promise<void>;
   deleteService(id: string): Promise<void>;
   listProfiles(): Promise<Profile[]>;
   updateProfile(profile: Profile): Promise<void>;
@@ -343,8 +344,9 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
     async deleteTag(id) {
       await mutate('library', ['tags', 'songs'], () => repository.deleteTag(id));
     },
-    async saveService(service) {
+    async saveService(service, repeats = []) {
       check(validateService(service, data));
+      for (const repeat of repeats) check(validateService(repeat, data));
       const previous = data.services.find(item => item.id === service.id);
       for (const assignment of service.assignments) {
         if (
@@ -356,7 +358,10 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
           throw new Error('Este integrante foi retirado da equipe ativa. Escolha uma pessoa ativa para novas escalas.');
         }
       }
-      await mutate('plan', ['services'], () => repository.saveService(service));
+      await mutate('plan', ['services'], async () => {
+        await repository.saveService(service);
+        for (const repeat of repeats) await repository.saveService(repeat);
+      });
       if (supabase && service.assignments.length) void notifyNewAssignments(service.id);
     },
     async deleteService(id) {

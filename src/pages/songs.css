@@ -173,14 +173,11 @@
   .songs-list .songs-row-tags{padding-left:0}
 }
 /* Song editor: Save always visible; full screen on the phone. */
-.modal-sheet{background:var(--surface)}
 .songs-editor-footer{position:sticky;bottom:-28px;z-index:3;margin:20px -28px -28px;padding:12px 28px 16px;background:var(--surface);border-top:1px solid var(--border)}
 .songs-editor-footer .form-actions{margin-top:0}
 .songs-editor-footer .form-error{margin:0 0 10px}
 @media(max-width:1000px){.songs-editor-footer{bottom:-21px;margin:20px -21px -21px;padding:12px 21px 16px}}
 @media(max-width:700px){
-  .modal.modal-sheet{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;padding:0 16px;box-shadow:none}
-  .modal-sheet>.modal-heading{position:sticky;top:0;z-index:4;margin:0 -16px 16px;padding:max(12px,env(safe-area-inset-top)) 16px 12px;background:var(--surface);border-bottom:1px solid var(--border)}
   .modal-sheet .songs-editor-footer{bottom:0;margin:20px -16px 0;padding:10px 16px max(12px,env(safe-area-inset-bottom))}
   .modal-sheet .songs-editor-footer .form-actions{flex-wrap:nowrap}
   .modal-sheet .songs-editor-footer .button{flex:1;justify-content:center;min-height:46px}
