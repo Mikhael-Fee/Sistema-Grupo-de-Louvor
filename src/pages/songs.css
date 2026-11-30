@@ -185,3 +185,11 @@
   .modal-sheet .songs-editor-footer .form-actions{flex-wrap:nowrap}
   .modal-sheet .songs-editor-footer .button{flex:1;justify-content:center;min-height:46px}
 }
+/* The header's last cell is empty, so it needs the same width as the row actions to keep the columns aligned. */
+@media(min-width:701px){
+  .songs-list-head,.songs-row{grid-template-columns:minmax(210px,1.8fr) minmax(100px,.6fr) minmax(100px,1.1fr) 136px}
+  .songs-row-actions{justify-content:flex-end}
+}
+@media(min-width:701px) and (max-width:1000px){
+  .songs-list-head,.songs-row{grid-template-columns:minmax(180px,1.7fr) 80px minmax(85px,1fr) 136px}
+}
