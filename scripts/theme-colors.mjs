@@ -149,6 +149,8 @@ const darkRules = [
   `.sidebar{background:#0a121b;border-right-color:#${borderHex ? darkLine(borderHex) : '33485e'}}`,
   '.button-primary{background:var(--flame-bright);color:#1b1206;border-color:transparent}',
   '.button-primary:hover{background:#f6b860}',
+  // Selected chips (service type, filters) need a visible amber state, not just a slightly different navy.
+  '.chip.active{background:var(--flame-soft);border-color:var(--flame);color:var(--flame-bright)}',
 ];
 const sidebarDark = darkRules.map(rule => `:root[data-theme=dark] ${rule}`).join('\n');
 const sidebarAuto = darkRules.map(rule => `:root:not([data-theme=light]) ${rule}`).join('');

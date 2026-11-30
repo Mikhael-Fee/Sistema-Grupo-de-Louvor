@@ -7,4 +7,5 @@
 :root[data-theme=dark] .sidebar{background:#0a121b;border-right-color:#45576bff}
 :root[data-theme=dark] .button-primary{background:var(--flame-bright);color:#1b1206;border-color:transparent}
 :root[data-theme=dark] .button-primary:hover{background:#f6b860}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .sidebar{background:#0a121b;border-right-color:#45576bff}:root:not([data-theme=light]) .button-primary{background:var(--flame-bright);color:#1b1206;border-color:transparent}:root:not([data-theme=light]) .button-primary:hover{background:#f6b860}}
+:root[data-theme=dark] .chip.active{background:var(--flame-soft);border-color:var(--flame);color:var(--flame-bright)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .sidebar{background:#0a121b;border-right-color:#45576bff}:root:not([data-theme=light]) .button-primary{background:var(--flame-bright);color:#1b1206;border-color:transparent}:root:not([data-theme=light]) .button-primary:hover{background:#f6b860}:root:not([data-theme=light]) .chip.active{background:var(--flame-soft);border-color:var(--flame);color:var(--flame-bright)}}
