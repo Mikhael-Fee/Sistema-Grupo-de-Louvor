@@ -52,9 +52,9 @@ test('página da música agrupa editar, Cifra Club e histórico', async ({ page 
   await actions.getByRole('link', { name: 'Histórico', exact: true }).click();
   await expect(page.locator('#historico')).toBeInViewport();
   // The key note only appears after changing the key.
-  await expect(page.getByText('A troca de tom altera apenas sua visualização.')).toHaveCount(0);
+  await expect(page.getByText(/Só você vê em/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Aumentar um semitom', exact: true }).click();
-  await expect(page.getByRole('button', { name: `Restaurar tom ${song.churchKey}`, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Voltar para ${song.churchKey}`, exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 

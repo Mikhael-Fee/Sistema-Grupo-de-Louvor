@@ -35,9 +35,9 @@ for (const width of [1200, 320]) {
     await calendar.locator(`[data-date="${month}-12"]`).click();
     dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel('Data', { exact: true })).toHaveValue(`${month}-12`);
-    await expect(dialog.getByRole('checkbox', { name: 'É um evento' })).not.toBeChecked();
+    await expect(dialog.getByRole('switch', { name: 'É um evento' })).not.toBeChecked();
     await dialog.getByRole('combobox', { name: 'Tipo de culto', exact: true }).fill('Evento de comunhão');
-    await dialog.getByRole('checkbox', { name: 'É um evento' }).check();
+    await dialog.getByRole('switch', { name: 'É um evento' }).check();
     await dialog.getByRole('button', { name: 'Salvar culto', exact: true }).click();
     await expect(dialog).toBeHidden();
     const created = mock.data.services.find(service => service.type === 'Evento de comunhão')!;
@@ -53,8 +53,8 @@ for (const width of [1200, 320]) {
     await expect(card.getByText('Evento', { exact: true })).toBeVisible();
     await card.getByRole('button', { name: /^Editar Evento de comunhão/ }).click();
     dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('checkbox', { name: 'É um evento' })).toBeChecked();
-    await dialog.getByRole('checkbox', { name: 'É um evento' }).uncheck();
+    await expect(dialog.getByRole('switch', { name: 'É um evento' })).toBeChecked();
+    await dialog.getByRole('switch', { name: 'É um evento' }).uncheck();
     await dialog.getByRole('button', { name: 'Salvar culto', exact: true }).click();
     await expect(dialog).toBeHidden();
     expect(mock.data.services.find(service => service.id === created.id)?.isEvent).toBe(false);
@@ -126,12 +126,12 @@ test('rascunho mantém evento e campos quando outro dia é escolhido sem salvar'
   await calendar.locator(`[data-date="${month}-12"]`).click();
   let dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: 'Tipo de culto', exact: true }).fill('Evento em preparação');
-  await dialog.getByRole('checkbox', { name: 'É um evento' }).check();
+  await dialog.getByRole('switch', { name: 'É um evento' }).check();
   await dialog.getByRole('button', { name: 'Fechar', exact: true }).click();
   await calendar.locator(`[data-date="${month}-14"]`).click();
   dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Data', { exact: true })).toHaveValue(`${month}-14`);
-  await expect(dialog.getByRole('checkbox', { name: 'É um evento' })).toBeChecked();
+  await expect(dialog.getByRole('switch', { name: 'É um evento' })).toBeChecked();
   await expect(dialog.getByRole('combobox', { name: 'Tipo de culto', exact: true })).toHaveValue('Evento em preparação');
   expect(mock.calls.filter(call => call.path === '/rest/v1/rpc/save_service')).toHaveLength(0);
   await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();

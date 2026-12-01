@@ -6,8 +6,19 @@ import type { Assignment, AssignmentStatus } from '../types';
 import { FormError } from './ui';
 import './presence.css';
 
-/** Lets the person answer every function they have in one service at once. */
-export default function PresenceButtons({ assignments, tone = 'light' }: { assignments: Assignment[]; tone?: 'light' | 'dark' }) {
+/**
+ * Lets the person answer every function they have in one service at once.
+ * Once confirmed only the answer stays, with a small way out; a past service shows just the answer.
+ */
+export default function PresenceButtons({
+  assignments,
+  tone = 'light',
+  past = false,
+}: {
+  assignments: Assignment[];
+  tone?: 'light' | 'dark';
+  past?: boolean;
+}) {
   const { respondAssignment, busy } = useMinistry();
   const [declining, setDeclining] = useState(false);
   const [note, setNote] = useState('');
@@ -35,25 +46,18 @@ export default function PresenceButtons({ assignments, tone = 'light' }: { assig
         {status === 'confirmed' ? <Check size={14} /> : status === 'declined' ? <X size={14} /> : null}
         {STATUS_LABELS[status]}
       </span>
-      {!declining && (
+      {!declining && !past && status === 'confirmed' && (
+        <button type="button" className="presence-change" disabled={disabled} onClick={() => setDeclining(true)}>
+          Não vou mais poder
+        </button>
+      )}
+      {!declining && !past && status !== 'confirmed' && (
         <div className="presence-actions">
-          <button
-            type="button"
-            className="button button-primary"
-            aria-pressed={status === 'confirmed'}
-            disabled={disabled || status === 'confirmed'}
-            onClick={() => void answer('confirmed')}
-          >
+          <button type="button" className="button button-primary" disabled={disabled} onClick={() => void answer('confirmed')}>
             <Check size={15} />
             Confirmar presença
           </button>
-          <button
-            type="button"
-            className="button button-secondary"
-            aria-pressed={status === 'declined'}
-            disabled={disabled}
-            onClick={() => setDeclining(true)}
-          >
+          <button type="button" className="button button-secondary" disabled={disabled} onClick={() => setDeclining(true)}>
             <X size={15} />
             {status === 'declined' ? 'Mudar motivo' : 'Não poderei'}
           </button>

@@ -10,6 +10,7 @@ import {
   Music2,
   Pencil,
   Plus,
+  Repeat,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -48,6 +49,34 @@ export function newService(date = ministryToday()): Service {
   };
 }
 
+export const MAX_REPEAT_WEEKS = 12;
+
+/** Weekly copies of a new service: same day of the week, time, type, notes and event flag, but no team or songs.
+ * Dates that already have a service at the same time are left out. */
+export function weeklyRepeats(service: Service, weeks: number, existing: Service[]): Service[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(service.date)) return [];
+  const start = Date.parse(`${service.date}T12:00:00Z`);
+  if (Number.isNaN(start)) return [];
+  return Array.from({ length: Math.max(0, Math.min(MAX_REPEAT_WEEKS, Math.floor(weeks))) }, (_, index) => {
+    const date = new Date(start + (index + 1) * 7 * 86_400_000).toISOString().slice(0, 10);
+    return { ...service, id: crypto.randomUUID(), date, assignments: [], repertoire: [] };
+  }).filter(copy => !existing.some(item => item.date === copy.date && item.time === copy.time));
+}
+
+/** The most used service types first, so the usual ones are one tap away. */
+export function popularServiceTypes(services: Service[], limit: number): string[] {
+  const counts = new Map<string, number>();
+  for (const type of SERVICE_TYPES) counts.set(type, 0);
+  for (const service of services) {
+    const type = service.type.trim();
+    if (type) counts.set(type, (counts.get(type) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+    .slice(0, limit)
+    .map(([type]) => type);
+}
+
 function serviceTypeSuggestions(services: Service[], currentType = ''): string[] {
   return [...new Set([...SERVICE_TYPES, ...services.map(service => service.type), currentType].map(type => type.trim()).filter(Boolean))];
 }
@@ -63,6 +92,8 @@ export interface RepertoirePickerDraft {
 }
 interface ServiceEditorDraft {
   service: Service;
+  /** Extra weekly services to create with a new one (0 = do not repeat). */
+  repeatWeeks?: number;
   team: TeamPickerDraft;
   showTeamPicker: boolean;
   repertoire?: RepertoirePickerDraft;
@@ -459,7 +490,7 @@ export function ServiceForm({
   datePrefill,
 }: {
   initial: Service;
-  onSave: (service: Service) => Promise<void>;
+  onSave: (service: Service, repeats?: Service[]) => Promise<void>;
   onCancel: () => void;
   busy: boolean;
   datePrefill?: string;
@@ -542,7 +573,7 @@ export function ServiceForm({
     setSaving(true);
     setError(null);
     try {
-      await onSave(cleaned);
+      await onSave(cleaned, existing ? [] : weeklyRepeats(cleaned, editor.repeatWeeks || 0, data.services));
       discardDraft();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Não foi possível salvar o culto. Tente novamente.');
@@ -551,242 +582,392 @@ export function ServiceForm({
       setSaving(false);
     }
   }
+  const typeChips = popularServiceTypes(data.services, 5);
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(draft.date);
+  const dayLabel = validDate ? formatServiceDate(draft.date, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Escolha a data';
+  const disabled = busy || saving;
+  const repeatWeeks = existing ? 0 : editor.repeatWeeks || 0;
+  const repeats = weeklyRepeats(draft, repeatWeeks, data.services);
+  const skippedRepeats = repeatWeeks - repeats.length;
   return (
     <form onSubmit={submit} className="service-form">
-      {hasDraft && (
-        <p className="service-draft-status" role="status">
-          Rascunho guardado nesta aba. Você pode sair e continuar depois.
-        </p>
-      )}
-      <div className="form-grid">
-        <label className="field">
-          <span>Data</span>
-          <input type="date" required value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>Horário</span>
-          <input type="time" required value={draft.time} onChange={e => setDraft({ ...draft, time: e.target.value })} />
-        </label>
-        <label className="field service-form-full">
-          <span>Tipo de culto</span>
-          <input
-            aria-label="Tipo de culto"
-            aria-describedby={typeHintId}
-            list={typeSuggestionsId}
-            required
-            maxLength={100}
-            value={draft.type}
-            placeholder="Ex.: Santa Ceia ou Culto de Louvor"
-            disabled={busy || saving}
-            onChange={e => setDraft({ ...draft, type: e.target.value })}
-          />
-          <datalist id={typeSuggestionsId}>
-            {types.map(type => (
-              <option key={type} value={type} />
-            ))}
-          </datalist>
-          <small id={typeHintId}>
-            Escolha uma sugestão ou escreva a temática do culto. O nome salvo ficará disponível nos próximos cultos.
-          </small>
-        </label>
-        <label className="service-event-checkbox service-form-full">
-          <input
-            type="checkbox"
-            checked={draft.isEvent === true}
-            disabled={busy || saving}
-            onChange={e => setDraft({ ...draft, isEvent: e.target.checked })}
-          />
-          <span>
-            <strong>É um evento</strong>
-            <small>Destaca este encontro no calendário.</small>
-          </span>
-          <Sparkles size={18} aria-hidden="true" />
-        </label>
-        <label className="field service-form-full">
-          <span>
-            Observações <span className="muted">(opcional)</span>
-          </span>
-          <textarea
-            rows={4}
-            placeholder="Orientações para a equipe, tema ou detalhes do culto…"
-            value={draft.notes}
-            onChange={e => setDraft({ ...draft, notes: e.target.value })}
-          />
-        </label>
-      </div>
-      <fieldset className="service-editor-team">
-        <legend>
-          Escala do culto <span className="badge">{activeAssignments.length}</span>
-        </legend>
-        {activeAssignments.length > 0 && (
-          <ul className="service-editor-assignments">
-            {activeAssignments.map(assignment => {
-              const person = data.people.find(item => item.id === assignment.personId);
-              return (
-                <li key={assignment.id}>
-                  <div className="service-editor-person">
-                    <ProfileAvatar
-                      name={person?.name || 'Pessoa indisponível'}
-                      photoUrl={getPersonPhoto(person)}
-                      size={34}
-                      className="service-editor-avatar"
-                      decorative
-                    />
-                    <span>
-                      <strong>{person?.name || 'Pessoa indisponível'}</strong>
-                      <small>{assignment.function}</small>
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={`Remover ${person?.name || 'pessoa'} da escala em edição`}
-                    disabled={busy || saving}
-                    onClick={() => applyTeam(activeAssignments.filter(item => item.id !== assignment.id))}
-                  >
-                    <X size={16} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <div className="service-editor-team-actions">
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={busy || saving || !data.people.length}
-            aria-expanded={editor.showTeamPicker}
-            onClick={() =>
-              editor.showTeamPicker ? applyTeam(selectedAssignments) : setEditor(current => ({ ...current, showTeamPicker: true }))
-            }
-          >
-            <Users size={16} />{' '}
-            {editor.showTeamPicker ? 'Concluir seleção' : draft.assignments.length ? 'Editar equipe' : 'Selecionar equipe'}
-          </button>
-          {previousService && (
-            <button
-              type="button"
-              className="button button-ghost"
-              disabled={busy || saving}
-              title={`${previousService.type} · ${formatServiceDate(previousService.date)}`}
-              onClick={() => applyTeam(mergeTeamAssignments(activeAssignments, previousService.assignments, data.people))}
-            >
-              <Copy size={15} /> Reutilizar última escala
-            </button>
+      <div className="service-form-columns">
+        <div className="service-form-main">
+          <section className="service-form-preview" aria-label="Prévia do culto">
+            <div className="member-hero-cover" aria-hidden="true" />
+            <div className="service-form-preview-body">
+              <div className="service-form-preview-date" aria-hidden="true">
+                <strong>{validDate ? draft.date.slice(8, 10) : '--'}</strong>
+                <span>{validDate ? formatServiceDate(draft.date, { month: 'short' }).replace('.', '') : ''}</span>
+              </div>
+              <div className="service-form-preview-text">
+                <strong>{draft.type.trim() || 'Novo culto'}</strong>
+                <span>
+                  {dayLabel}
+                  {draft.time ? ` · ${draft.time}` : ''}
+                </span>
+              </div>
+              {draft.isEvent && (
+                <span className="badge service-event-badge">
+                  <Sparkles size={12} aria-hidden="true" /> Evento
+                </span>
+              )}
+            </div>
+          </section>
+          {hasDraft && (
+            <p className="service-draft-status" role="status">
+              Rascunho guardado nesta aba. Você pode sair e continuar depois.
+            </p>
           )}
+          <h3 className="service-step">
+            <span aria-hidden="true">1</span> Quando e qual culto
+          </h3>
+          <div className="form-grid service-form-when">
+            <label className="field">
+              <span>Data</span>
+              <input
+                type="date"
+                required
+                value={draft.date}
+                disabled={disabled}
+                onChange={e => setDraft({ ...draft, date: e.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span>Horário</span>
+              <input
+                type="time"
+                required
+                value={draft.time}
+                disabled={disabled}
+                onChange={e => setDraft({ ...draft, time: e.target.value })}
+              />
+            </label>
+            <label className="field service-form-full">
+              <span>Tipo de culto</span>
+              <input
+                aria-label="Tipo de culto"
+                aria-describedby={typeHintId}
+                list={typeSuggestionsId}
+                required
+                maxLength={100}
+                value={draft.type}
+                placeholder="Ex.: Santa Ceia ou Culto de Louvor"
+                disabled={disabled}
+                onChange={e => setDraft({ ...draft, type: e.target.value })}
+              />
+              <datalist id={typeSuggestionsId}>
+                {types.map(type => (
+                  <option key={type} value={type} />
+                ))}
+              </datalist>
+              <small id={typeHintId}>Toque numa sugestão ou escreva a temática. O nome novo fica salvo para os próximos cultos.</small>
+            </label>
+            <div className="chips service-type-chips service-form-full" aria-label="Tipos mais usados">
+              {typeChips.map(type => (
+                <button
+                  key={type}
+                  type="button"
+                  className={`chip ${draft.type.trim() === type ? 'active' : ''}`}
+                  aria-pressed={draft.type.trim() === type}
+                  disabled={disabled}
+                  onClick={() => setDraft({ ...draft, type })}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+            <label className="service-event-switch service-form-full">
+              <Sparkles size={18} aria-hidden="true" />
+              <span>
+                <strong>É um evento</strong>
+                <small>Destaca este encontro no calendário.</small>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={draft.isEvent === true}
+                disabled={disabled}
+                onChange={e => setDraft({ ...draft, isEvent: e.target.checked })}
+              />
+            </label>
+            {!existing && (
+              <div className={`service-repeat service-form-full ${repeatWeeks ? 'is-on' : ''}`}>
+                <label className="service-event-switch">
+                  <Repeat size={18} aria-hidden="true" />
+                  <span>
+                    <strong>Repetir toda semana</strong>
+                    <small>Cria os próximos cultos no mesmo dia e horário, sem equipe e sem músicas.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={repeatWeeks > 0}
+                    disabled={disabled}
+                    onChange={e => setEditor(current => ({ ...current, repeatWeeks: e.target.checked ? 4 : 0 }))}
+                  />
+                </label>
+                {repeatWeeks > 0 && (
+                  <div className="service-repeat-body">
+                    <label className="service-repeat-count">
+                      <span>Criar mais</span>
+                      <select
+                        aria-label="Quantas semanas repetir"
+                        value={repeatWeeks}
+                        disabled={disabled}
+                        onChange={e => setEditor(current => ({ ...current, repeatWeeks: Number(e.target.value) }))}
+                      >
+                        {Array.from({ length: MAX_REPEAT_WEEKS }, (_, index) => index + 1).map(weeks => (
+                          <option key={weeks} value={weeks}>
+                            {weeks}
+                          </option>
+                        ))}
+                      </select>
+                      <span>{repeatWeeks === 1 ? 'semana' : 'semanas'}</span>
+                    </label>
+                    {repeats.length > 0 && (
+                      <ul className="service-repeat-dates" aria-label="Datas que também serão criadas">
+                        {repeats.map(copy => (
+                          <li key={copy.date}>
+                            {Number(copy.date.slice(8, 10))} {formatServiceDate(copy.date, { month: 'short' }).replace('.', '')}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {skippedRepeats > 0 && (
+                      <small className="muted">
+                        {skippedRepeats === 1 ? '1 data já tem culto' : `${skippedRepeats} datas já têm culto`} neste horário e{' '}
+                        {skippedRepeats === 1 ? 'será pulada' : 'serão puladas'}.
+                      </small>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            <label className="field service-form-full">
+              <span>
+                Observações <span className="muted">(opcional)</span>
+              </span>
+              <textarea
+                rows={3}
+                placeholder="Orientações para a equipe, tema ou detalhes do culto…"
+                value={draft.notes}
+                disabled={disabled}
+                onChange={e => setDraft({ ...draft, notes: e.target.value })}
+              />
+            </label>
+          </div>
         </div>
-        {!data.people.length && <p className="muted">Cadastre as pessoas e suas funções na equipe para montar a escala.</p>}
-        {editor.showTeamPicker && (
-          <>
-            <TeamPicker
-              service={draft}
-              people={data.people}
-              value={team}
-              editExisting
-              disabled={busy || saving}
-              onChange={team => setEditor(current => ({ ...current, team }))}
-            />
-            <div className="service-batch-add">
+        <div className="service-form-side">
+          <fieldset className="service-editor-team">
+            <legend className="service-step">
+              <span aria-hidden="true">2</span> Equipe <span className="badge">{activeAssignments.length}</span>
+            </legend>
+            {activeAssignments.length > 0 ? (
+              <ul className="service-editor-assignments">
+                {activeAssignments.map(assignment => {
+                  const person = data.people.find(item => item.id === assignment.personId);
+                  return (
+                    <li key={assignment.id}>
+                      <div className="service-editor-person">
+                        <ProfileAvatar
+                          name={person?.name || 'Pessoa indisponível'}
+                          photoUrl={getPersonPhoto(person)}
+                          size={34}
+                          className="service-editor-avatar"
+                          decorative
+                        />
+                        <span>
+                          <strong>{person?.name || 'Pessoa indisponível'}</strong>
+                          <small>{assignment.function}</small>
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Remover ${person?.name || 'pessoa'} da escala em edição`}
+                        disabled={disabled}
+                        onClick={() => applyTeam(activeAssignments.filter(item => item.id !== assignment.id))}
+                      >
+                        <X size={16} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              !editor.showTeamPicker && (
+                <p className="service-editor-empty">
+                  <Users size={18} aria-hidden="true" />
+                  {data.people.length ? 'Ninguém escalado ainda.' : 'Cadastre as pessoas e suas funções na equipe para montar a escala.'}
+                </p>
+              )
+            )}
+            <div className="service-editor-team-actions">
               <button
                 type="button"
                 className="button button-secondary"
-                disabled={busy || saving}
-                onClick={() => applyTeam(selectedAssignments)}
+                disabled={disabled || !data.people.length}
+                aria-expanded={editor.showTeamPicker}
+                onClick={() =>
+                  editor.showTeamPicker ? applyTeam(selectedAssignments) : setEditor(current => ({ ...current, showTeamPicker: true }))
+                }
               >
-                Aplicar equipe ({selectedAssignments.length})
+                <Users size={16} />{' '}
+                {editor.showTeamPicker ? 'Concluir seleção' : draft.assignments.length ? 'Editar equipe' : 'Selecionar equipe'}
               </button>
+              {previousService && (
+                <button
+                  type="button"
+                  className="button button-ghost"
+                  disabled={disabled}
+                  title={`${previousService.type} · ${formatServiceDate(previousService.date)}`}
+                  onClick={() => applyTeam(mergeTeamAssignments(activeAssignments, previousService.assignments, data.people))}
+                >
+                  <Copy size={15} /> Reutilizar última escala
+                </button>
+              )}
             </div>
-          </>
-        )}
-      </fieldset>
-      <fieldset className="service-editor-team service-editor-repertoire">
-        <legend>
-          Repertório do culto <span className="badge">{repertoireCount}</span>
-        </legend>
-        <p className="muted">Escolha todas as músicas de uma vez. O repertório será salvo junto com o culto.</p>
-        {draft.repertoire.length > 0 && (
-          <ol className="service-editor-assignments service-editor-song-list">
-            {draft.repertoire.map((item, index) => {
-              const song = data.songs.find(candidate => candidate.id === item.songId);
-              return (
-                <li key={item.id}>
-                  <span>
-                    <strong>
-                      {index + 1}. {song?.title || 'Música indisponível'}
-                    </strong>
-                    <small>
-                      Tom {item.key}
-                      {item.notes ? ` · ${item.notes}` : ''}
-                    </small>
-                  </span>
+            {editor.showTeamPicker && (
+              <>
+                <TeamPicker
+                  service={draft}
+                  people={data.people}
+                  value={team}
+                  editExisting
+                  disabled={disabled}
+                  onChange={team => setEditor(current => ({ ...current, team }))}
+                />
+                <div className="service-batch-add">
                   <button
                     type="button"
-                    className="icon-button"
-                    aria-label={`Remover ${song?.title || 'música'} do repertório em edição`}
-                    disabled={busy || saving}
-                    onClick={() => setDraft({ ...draft, repertoire: draft.repertoire.filter(candidate => candidate.id !== item.id) })}
+                    className="button button-secondary"
+                    disabled={disabled}
+                    onClick={() => applyTeam(selectedAssignments)}
                   >
-                    <X size={16} />
+                    Aplicar equipe ({selectedAssignments.length})
                   </button>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        <div className="service-editor-team-actions">
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={busy || saving || !data.songs.length}
-            aria-expanded={!!editor.showRepertoirePicker}
-            onClick={() =>
-              editor.showRepertoirePicker
-                ? applyRepertoire()
-                : setEditor(current => ({
-                    ...current,
-                    showRepertoirePicker: true,
-                    repertoire: current.repertoire || { selection: [], search: '' },
-                  }))
-            }
-          >
-            <Music2 size={16} /> {editor.showRepertoirePicker ? 'Concluir seleção de músicas' : 'Selecionar músicas'}
-          </button>
-        </div>
-        {!data.songs.length && <p className="muted">Cadastre as músicas na biblioteca para montar o repertório.</p>}
-        {editor.showRepertoirePicker && (
-          <>
-            <RepertoirePicker
-              service={draft}
-              songs={data.songs}
-              value={repertoire}
-              disabled={busy || saving}
-              onChange={repertoire => setEditor(current => ({ ...current, repertoire }))}
-            />
-            <div className="service-batch-add">
-              <button type="button" className="button button-secondary" disabled={busy || saving} onClick={applyRepertoire}>
-                Aplicar músicas ({selectedSongs.length})
+                </div>
+              </>
+            )}
+          </fieldset>
+          <fieldset className="service-editor-team service-editor-repertoire">
+            <legend className="service-step">
+              <span aria-hidden="true">3</span> Repertório <span className="badge">{repertoireCount}</span>
+            </legend>
+            {draft.repertoire.length > 0 ? (
+              <ol className="service-editor-song-list">
+                {draft.repertoire.map((item, index) => {
+                  const song = data.songs.find(candidate => candidate.id === item.songId);
+                  return (
+                    <li key={item.id}>
+                      <span className="service-editor-song-number" aria-hidden="true">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span className="service-editor-song-text">
+                        <strong>{song?.title || 'Música indisponível'}</strong>
+                        <small>
+                          {song?.artist || ''}
+                          {item.notes ? `${song?.artist ? ' · ' : ''}${item.notes}` : ''}
+                        </small>
+                      </span>
+                      <span className="service-key" aria-label={`Tom ${item.key}`}>
+                        {item.key}
+                      </span>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Remover ${song?.title || 'música'} do repertório em edição`}
+                        disabled={disabled}
+                        onClick={() => setDraft({ ...draft, repertoire: draft.repertoire.filter(candidate => candidate.id !== item.id) })}
+                      >
+                        <X size={16} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              !editor.showRepertoirePicker && (
+                <p className="service-editor-empty">
+                  <Music2 size={18} aria-hidden="true" />
+                  {data.songs.length
+                    ? 'Nenhuma música ainda. Escolha várias de uma vez; dá para reorganizar depois.'
+                    : 'Cadastre as músicas na biblioteca para montar o repertório.'}
+                </p>
+              )
+            )}
+            <div className="service-editor-team-actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={disabled || !data.songs.length}
+                aria-expanded={!!editor.showRepertoirePicker}
+                onClick={() =>
+                  editor.showRepertoirePicker
+                    ? applyRepertoire()
+                    : setEditor(current => ({
+                        ...current,
+                        showRepertoirePicker: true,
+                        repertoire: current.repertoire || { selection: [], search: '' },
+                      }))
+                }
+              >
+                <Music2 size={16} /> {editor.showRepertoirePicker ? 'Concluir seleção de músicas' : 'Selecionar músicas'}
               </button>
             </div>
-          </>
-        )}
-      </fieldset>
-      <FormError error={error} />
-      <div className="form-actions">
-        <button
-          type="button"
-          className="button button-secondary"
-          disabled={saving || busy}
-          onClick={() => {
-            discardDraft();
-            onCancel();
-          }}
-        >
-          Cancelar
-        </button>
-        <button className="button button-primary" disabled={saving || busy}>
-          {saving ? 'Salvando…' : 'Salvar culto'}
-        </button>
+            {editor.showRepertoirePicker && (
+              <>
+                <RepertoirePicker
+                  service={draft}
+                  songs={data.songs}
+                  value={repertoire}
+                  disabled={disabled}
+                  onChange={repertoire => setEditor(current => ({ ...current, repertoire }))}
+                />
+                <div className="service-batch-add">
+                  <button type="button" className="button button-secondary" disabled={disabled} onClick={applyRepertoire}>
+                    Aplicar músicas ({selectedSongs.length})
+                  </button>
+                </div>
+              </>
+            )}
+          </fieldset>
+        </div>
+      </div>
+      <div className="service-form-footer">
+        <FormError error={error} />
+        <div className="service-form-footer-row">
+          <p className="service-form-summary" aria-live="polite">
+            <span>
+              <Users size={14} aria-hidden="true" /> {activeAssignments.length} {activeAssignments.length === 1 ? 'pessoa' : 'pessoas'}
+            </span>
+            <span>
+              <Music2 size={14} aria-hidden="true" /> {repertoireCount} {repertoireCount === 1 ? 'música' : 'músicas'}
+            </span>
+            {repeats.length > 0 && (
+              <span>
+                <Repeat size={14} aria-hidden="true" /> +{repeats.length} {repeats.length === 1 ? 'culto' : 'cultos'}
+              </span>
+            )}
+          </p>
+          <div className="form-actions">
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={disabled}
+              onClick={() => {
+                discardDraft();
+                onCancel();
+              }}
+            >
+              Cancelar
+            </button>
+            <button className="button button-primary" disabled={disabled}>
+              {saving ? 'Salvando…' : repeats.length ? `Salvar ${repeats.length + 1} cultos` : 'Salvar culto'}
+            </button>
+          </div>
+        </div>
       </div>
     </form>
   );
@@ -1079,6 +1260,7 @@ export default function ServicesPage() {
       {editing && (
         <Modal
           wide
+          className="modal-sheet service-sheet"
           title={data.services.some(service => service.id === editing.id) ? 'Editar culto' : 'Novo culto'}
           onClose={() => {
             if (!busy) setEditing(null);
@@ -1089,8 +1271,8 @@ export default function ServicesPage() {
             datePrefill={datePrefill}
             busy={busy}
             onCancel={() => setEditing(null)}
-            onSave={async service => {
-              await saveService(service);
+            onSave={async (service, repeats) => {
+              await saveService(service, repeats);
               setEditing(null);
             }}
           />

@@ -47,6 +47,42 @@ test('com o aparelho desconectado, abre a cópia salva na hora e recarrega quand
   await expect(page.getByRole('heading', { name: 'Culto atualizado online', level: 2 })).toBeVisible();
 });
 
+test('com internet fraca, abre a cópia salva em poucos segundos e troca pelos dados novos quando carregam', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 860 });
+  const mock = await setupMockMinistry(page, 'musician');
+  await mock.login();
+  const service = mock.data.services[0];
+  await expect(page.getByRole('link', { name: 'Abrir culto', exact: true })).toBeVisible();
+  await expect(page.getByText('Salvo para usar sem internet')).toBeVisible();
+  // The phone says it is online, but the church signal never answers.
+  const waiting: import('@playwright/test').Route[] = [];
+  const hang = (route: import('@playwright/test').Route) => void waiting.push(route);
+  await page.route(/\/(auth|rest|storage)\/v1\//, hang);
+  await page.reload();
+  await expect(page.getByText(/Internet fraca\. Mostrando os dados salvos neste aparelho/)).toBeVisible({ timeout: 8_000 });
+  await page.getByRole('link', { name: 'Abrir culto', exact: true }).click();
+  await expect(page.getByRole('heading', { name: service.type, level: 1 })).toBeVisible();
+  const first = mock.data.songs.find(song => song.id === service.repertoire[0].songId)!;
+  await page.getByRole('link', { name: 'Abrir repertório' }).click();
+  await expect(page.getByRole('heading', { name: first.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Editar música' })).toHaveCount(0);
+  // When the signal improves, the fresh data replaces the saved copy without a spinner.
+  mock.data.songs.find(song => song.id === first.id)!.title = 'Título atualizado online';
+  await page.unroute(/\/(auth|rest|storage)\/v1\//, hang);
+  for (const route of waiting.splice(0)) await route.fallback().catch(() => undefined);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByText(/Internet fraca/)).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByRole('heading', { name: 'Título atualizado online', level: 1 })).toBeVisible();
+});
+
+test('o culto mostra que as cifras estão salvas no aparelho', async ({ page }) => {
+  const mock = await setupMockMinistry(page, 'musician');
+  await mock.login();
+  const service = mock.data.services[0];
+  await page.goto(`/cultos/${service.id}`);
+  await expect(page.getByText('Salvo para usar sem internet')).toBeVisible();
+});
+
 test('sair apaga a cópia guardada no aparelho', async ({ page }) => {
   const mock = await setupMockMinistry(page, 'musician');
   await mock.login();
@@ -132,7 +168,10 @@ test('integrante confirma presença, marca data indisponível e o líder vê os 
   await page.getByRole('button', { name: 'Confirmar presença' }).click();
   await expect(page.getByRole('group', { name: 'Sua presença neste culto' }).getByText('Confirmado')).toBeVisible();
   expect(service.assignments.filter(item => item.personId === me.id).every(item => item.status === 'confirmed')).toBe(true);
-  await page.getByRole('button', { name: 'Não poderei' }).click();
+  // Once confirmed the question goes away; only a quiet way to back out stays.
+  await expect(page.getByRole('button', { name: 'Confirmar presença' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Não poderei' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Não vou mais poder' }).click();
   await page.getByLabel(/Motivo/).fill('Viagem');
   await page.getByRole('button', { name: 'Avisar que não poderei' }).click();
   await expect(page.getByText('Motivo: Viagem')).toBeVisible();

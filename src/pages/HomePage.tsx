@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Cake, CalendarDays, Clock3, Music2, Users, Plus, Check } from 'lucide-react';
+import { ArrowRight, Cake, CalendarDays, Clock3, HardDriveDownload, Music2, Users, Plus, Check } from 'lucide-react';
 import { useMinistry } from '../context/MinistryContext';
 import { EmptyState, PageHeader } from '../components/ui';
 import ProfileAvatar from '../components/ProfileAvatar';
@@ -67,7 +67,7 @@ function sentenceCase(text: string) {
   return text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1);
 }
 export default function HomePage() {
-  const { data, profile, canPlan, presenceEnabled } = useMinistry();
+  const { data, profile, canPlan, presenceEnabled, offlineReadyAt, offlineSavedAt } = useMinistry();
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo',
     year: 'numeric',
@@ -144,6 +144,12 @@ export default function HomePage() {
               <div className="card-heading">
                 <div>
                   <h2>Nosso repertório</h2>
+                  {offlineReadyAt && !offlineSavedAt && next.repertoire.length > 0 && (
+                    <p className="offline-ready-note">
+                      <HardDriveDownload size={13} aria-hidden="true" />
+                      Salvo para usar sem internet
+                    </p>
+                  )}
                 </div>
                 <Link to={`/cultos/${next.id}`} className="text-link">
                   Ver culto

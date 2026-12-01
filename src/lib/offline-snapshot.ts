@@ -30,27 +30,48 @@ export function essentialData(data: MinistryData, today: string): MinistryData {
   return { ...data, services, songs: data.songs.filter(song => used.has(song.id)) };
 }
 
-export function saveSnapshot(profile: Profile, data: MinistryData, today: string, now = new Date(), store = browserStore()): void {
-  if (!store || !profile.approved) return;
+/** Saves the copy; returns the time it was saved, or null when nothing could be kept. */
+export function saveSnapshot(profile: Profile, data: MinistryData, today: string, now = new Date(), store = browserStore()): string | null {
+  if (!store || !profile.approved) return null;
+  const savedAt = now.toISOString();
   const write = (value: MinistryData) =>
     store.setItem(
       SNAPSHOT_KEY,
-      JSON.stringify({ version: 1, userId: profile.id, savedAt: now.toISOString(), profile, data: value } satisfies OfflineSnapshot),
+      JSON.stringify({ version: 1, userId: profile.id, savedAt, profile, data: value } satisfies OfflineSnapshot),
     );
   try {
     write(data);
-    return;
+    return savedAt;
   } catch {
     /* Storage full: keep only what the next services need. */
   }
   try {
     write(essentialData(data, today));
+    return savedAt;
   } catch {
     try {
       store.removeItem(SNAPSHOT_KEY);
     } catch {
       /* Ignore. */
     }
+    return null;
+  }
+}
+
+/**
+ * Asks the browser not to clear this site's storage when the phone runs low on
+ * space, so the saved chord sheets are still there on Sunday. Best effort.
+ */
+export function keepStoragePersistent(nav: Navigator | undefined = typeof navigator === 'undefined' ? undefined : navigator): void {
+  try {
+    const storage = nav?.storage;
+    if (!storage?.persist || !storage.persisted) return;
+    void storage
+      .persisted()
+      .then(already => (already ? true : storage.persist()))
+      .catch(() => undefined);
+  } catch {
+    /* Ignore. */
   }
 }
 

@@ -30,3 +30,5 @@
 .home-birthdays-top ul{margin:0}
 .next-service .button-light{background:#fff;color:#142538}
 .next-service .button-light:hover{background:#f3f6ed}
+.offline-ready-note{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;line-height:1.4;color:var(--muted)}
+.dashboard-repertoire .card-heading .text-link{white-space:nowrap}

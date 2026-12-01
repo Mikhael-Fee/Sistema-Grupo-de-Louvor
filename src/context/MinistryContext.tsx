@@ -3,7 +3,7 @@ import { repository, supabase, type DataPart, type MyPersonUpdate, type NewSugge
 import { normalizeWhatsapp, validBirthday } from '../lib/member-profile';
 import { KEYS } from '../lib/music';
 import { validatePerson, validateService, validateSong, validateTag } from '../lib/validation';
-import { clearSnapshot, isConnectionFailure, readSnapshot, saveSnapshot } from '../lib/offline-snapshot';
+import { clearSnapshot, isConnectionFailure, keepStoragePersistent, readSnapshot, saveSnapshot } from '../lib/offline-snapshot';
 import { ministryToday } from '../lib/service-calendar';
 import { disablePush, notifyNewAssignments, notifySuggestionApproved } from '../lib/push-notifications';
 import type { AssignmentStatus, MinistryData, Person, Profile, Service, Song, Tag } from '../types';
@@ -20,6 +20,10 @@ interface MinistryContextValue {
   canPlan: boolean;
   /** When set, the app is showing the copy saved on this device at that time (no connection). */
   offlineSavedAt: string | null;
+  /** True when the saved copy is on screen because the connection is too slow, not absent. */
+  weakSignal: boolean;
+  /** When the services and chord sheets were last saved on this device for use without internet. */
+  offlineReadyAt: string | null;
   signOut(): Promise<void>;
   refresh(): Promise<void>;
   saveSong(song: Song): Promise<void>;
@@ -30,7 +34,8 @@ interface MinistryContextValue {
   restorePerson(id: string): Promise<void>;
   saveTag(tag: Tag): Promise<void>;
   deleteTag(id: string): Promise<void>;
-  saveService(service: Service): Promise<void>;
+  /** `repeats` are saved in the same operation (weekly copies made when creating a service). */
+  saveService(service: Service, repeats?: Service[]): Promise<void>;
   deleteService(id: string): Promise<void>;
   listProfiles(): Promise<Profile[]>;
   updateProfile(profile: Profile): Promise<void>;
@@ -64,6 +69,8 @@ const OFFLINE_EDIT = 'Sem conexão: você está vendo os dados salvos neste apar
 /** Refresh shared data when coming back to the app after this long, and every few minutes while open. */
 const FOCUS_REFRESH_MS = 30_000;
 const PERIODIC_REFRESH_MS = 5 * 60_000;
+/** With a weak signal, show the copy saved on this device after this long instead of a spinner. */
+export const SLOW_START_MS = 4_000;
 
 export function MinistryProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<MinistryData>(EMPTY);
@@ -75,6 +82,10 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offlineSavedAt, setOfflineSavedAt] = useState<string | null>(null);
+  const [weakSignal, setWeakSignal] = useState(false);
+  const [offlineReadyAt, setOfflineReadyAt] = useState<string | null>(null);
+  /** True once the first answer (data, saved copy or login) is on screen. */
+  const settled = useRef(false);
   const lastLoaded = useRef(0);
   const lock = useRef(false);
   const sequence = useRef(0);
@@ -95,8 +106,13 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
         setProfile(nextProfile);
         setData(nextData);
         setOfflineSavedAt(null);
+        setWeakSignal(false);
         lastLoaded.current = Date.now();
-        if (nextProfile.approved) saveSnapshot(nextProfile, nextData, ministryToday());
+        if (nextProfile.approved) {
+          const savedAt = saveSnapshot(nextProfile, nextData, ministryToday());
+          setOfflineReadyAt(savedAt);
+          if (savedAt) keepStoragePersistent();
+        } else setOfflineReadyAt(null);
       }
     } catch (e) {
       if (seq !== sequence.current) return;
@@ -109,6 +125,7 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
             setProfile(snapshot.profile);
             setData(snapshot.data);
             setOfflineSavedAt(snapshot.savedAt);
+            setWeakSignal(false);
           } else {
             setProfile(null);
             setData(EMPTY);
@@ -123,7 +140,10 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
         setError(e instanceof Error ? e.message : 'Não foi possível carregar o ministério.');
       }
     } finally {
-      if (seq === sequence.current) setLoading(false);
+      if (seq === sequence.current) {
+        settled.current = true;
+        setLoading(false);
+      }
     }
   }, []);
   useEffect(() => {
@@ -148,8 +168,25 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
       setProfile(offlineStart.profile);
       setData(offlineStart.data);
       setOfflineSavedAt(offlineStart.savedAt);
+      settled.current = true;
       setLoading(false);
     }
+    // The phone says it is online but the church signal is weak: rather than a spinner
+    // that may last a minute, open the saved copy and keep loading in the background.
+    const slowStart = offlineStart
+      ? undefined
+      : window.setTimeout(() => {
+          if (!active || settled.current) return;
+          const snapshot = readSnapshot(sessionUser.current);
+          if (!snapshot) return;
+          settled.current = true;
+          sessionUser.current = snapshot.userId;
+          setProfile(snapshot.profile);
+          setData(snapshot.data);
+          setOfflineSavedAt(snapshot.savedAt);
+          setWeakSignal(true);
+          setLoading(false);
+        }, SLOW_START_MS);
     void supabase.auth.getSession().then(({ data: session, error: authError }) => {
       if (!active || offlineStart) return;
       if (authError) {
@@ -160,8 +197,10 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
           setData(snapshot.data);
           setOfflineSavedAt(snapshot.savedAt);
         } else setError(authError.message);
+        settled.current = true;
         setLoading(false);
-      } else void loadUser(session.session?.user.id);
+        // With the saved copy already open, load in the background so the screen does not go back to a spinner.
+      } else void loadUser(session.session?.user.id, !settled.current);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
@@ -185,6 +224,7 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       active = false;
+      window.clearTimeout(slowStart);
       listener.subscription.unsubscribe();
       sequence.current++;
     };
@@ -259,12 +299,16 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
     busy,
     error,
     offlineSavedAt,
+    weakSignal,
+    offlineReadyAt,
     canEditLibrary: Boolean(!offlineSavedAt && profile?.approved && profile.role === 'admin'),
     canPlan: Boolean(!offlineSavedAt && profile?.approved && ['admin', 'leader'].includes(profile.role)),
     async signOut() {
       // The device copy belongs to this account only.
       clearSnapshot();
       setOfflineSavedAt(null);
+      setWeakSignal(false);
+      setOfflineReadyAt(null);
       // This device stops receiving the previous account's scale notices.
       await disablePush().catch(() => undefined);
       if (supabase) {
@@ -343,8 +387,9 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
     async deleteTag(id) {
       await mutate('library', ['tags', 'songs'], () => repository.deleteTag(id));
     },
-    async saveService(service) {
+    async saveService(service, repeats = []) {
       check(validateService(service, data));
+      for (const repeat of repeats) check(validateService(repeat, data));
       const previous = data.services.find(item => item.id === service.id);
       for (const assignment of service.assignments) {
         if (
@@ -356,7 +401,10 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
           throw new Error('Este integrante foi retirado da equipe ativa. Escolha uma pessoa ativa para novas escalas.');
         }
       }
-      await mutate('plan', ['services'], () => repository.saveService(service));
+      await mutate('plan', ['services'], async () => {
+        await repository.saveService(service);
+        for (const repeat of repeats) await repository.saveService(repeat);
+      });
       if (supabase && service.assignments.length) void notifyNewAssignments(service.id);
     },
     async deleteService(id) {

@@ -71,7 +71,7 @@ function savedLabel(iso: string) {
   return `${date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
 }
 function Shell() {
-  const { profile, signOut, error, offlineSavedAt } = useMinistry();
+  const { profile, signOut, error, offlineSavedAt, weakSignal } = useMinistry();
   const { pathname } = useLocation();
   const section = sectionLabel(pathname);
   const [menu, setMenu] = useState(false);
@@ -169,7 +169,9 @@ function Shell() {
         {offlineSavedAt ? (
           <div className="offline-banner" role="status">
             <WifiOff size={16} />
-            Sem conexão. Mostrando os dados salvos neste aparelho em {savedLabel(offlineSavedAt)}. Para editar, volte a ficar online.
+            {weakSignal
+              ? `Internet fraca. Mostrando os dados salvos neste aparelho em ${savedLabel(offlineSavedAt)} enquanto o resto carrega.`
+              : `Sem conexão. Mostrando os dados salvos neste aparelho em ${savedLabel(offlineSavedAt)}. Para editar, volte a ficar online.`}
           </div>
         ) : (
           !online && (

@@ -23,6 +23,7 @@ import {
   Trash2,
   Users,
   X,
+  HardDriveDownload,
 } from 'lucide-react';
 import { EmptyState, FormError, Modal } from '../components/ui';
 import ProfileAvatar from '../components/ProfileAvatar';
@@ -37,6 +38,7 @@ import { validateService } from '../lib/validation';
 import { buildServiceShareText, whatsappShareUrl } from '../lib/service-share';
 import PresenceButtons, { StatusBadge } from '../components/PresenceButtons';
 import { presenceSummary, unavailableOn } from '../lib/presence';
+import { ministryToday } from '../lib/service-calendar';
 import { singerKeys } from '../lib/member-profile';
 import { isPendingChords } from '../lib/suggestions';
 import '../components/member-profile.css';
@@ -403,7 +405,8 @@ export default function ServicePage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { data, canPlan, busy, error, saveService, deleteService, presenceEnabled, profile } = useMinistry();
+  const { data, canPlan, busy, error, saveService, deleteService, presenceEnabled, profile, offlineReadyAt, offlineSavedAt } =
+    useMinistry();
   const service = data.services.find(item => item.id === id);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -590,6 +593,11 @@ export default function ServicePage() {
                 <Check size={13} aria-hidden="true" /> {summary.confirmed} de {service.assignments.length} confirmados
               </span>
             )}
+            {offlineReadyAt && !offlineSavedAt && service.date >= ministryToday() && service.repertoire.length > 0 && (
+              <span className="culto-presence-pill culto-offline-pill" title="As cifras deste culto ficam guardadas neste aparelho">
+                <HardDriveDownload size={13} aria-hidden="true" /> Salvo para usar sem internet
+              </span>
+            )}
             {service.isEvent && (
               <span className="service-event-indicator">
                 <Sparkles size={13} /> Evento
@@ -682,9 +690,9 @@ export default function ServicePage() {
         <section className="card culto-presence-card" aria-label="Sua escala neste culto">
           <p>
             Você está na escala como <strong>{[...new Set(myAssignments.map(item => item.function))].join(' e ')}</strong>.{' '}
-            {(myAssignments[0].status ?? 'pending') === 'pending' ? 'Vai poder?' : ''}
+            {(myAssignments[0].status ?? 'pending') === 'pending' && service.date >= ministryToday() ? 'Vai poder?' : ''}
           </p>
-          <PresenceButtons assignments={myAssignments} />
+          <PresenceButtons assignments={myAssignments} past={service.date < ministryToday()} />
         </section>
       )}
       <div className="member-tabs culto-tabs" role="tablist" aria-label="Seções do culto">
@@ -998,7 +1006,7 @@ export default function ServicePage() {
         </div>
       </div>
       {dialog === 'edit' && (
-        <Modal wide title="Editar culto" onClose={close}>
+        <Modal wide className="modal-sheet service-sheet" title="Editar culto" onClose={close}>
           <ServiceForm
             initial={service}
             busy={disabled}
