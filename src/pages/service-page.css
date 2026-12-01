@@ -110,3 +110,4 @@
 .culto-pending-notice{display:flex;align-items:flex-start;gap:8px;margin:0 0 14px;padding:10px 12px;border:1px solid var(--flame);border-radius:10px;background:var(--flame-soft);font-size:13px;line-height:1.5;color:var(--text)}
 .culto-pending-notice>svg{flex-shrink:0;margin-top:2px;color:var(--flame)}
 .culto-pending-notice a{color:var(--flame);font-weight:650}
+.culto-offline-pill{background:var(--c-f1f4ebff);color:var(--muted);font-weight:600}
