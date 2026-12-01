@@ -25,3 +25,7 @@
 /* Login e senha (Meu perfil) and the forced password change. */
 .password-card{display:flex;flex-direction:column;gap:12px}.password-card h2,.password-card p{margin:0}.password-card>.button{align-self:flex-start}.password-email{color:var(--text);overflow-wrap:anywhere}
 .password-form{display:flex;flex-direction:column;gap:14px}.password-form .field{margin:0}.password-form>.button{align-self:flex-start}
+/* Already confirmed: only the answer, plus a quiet way to back out. */
+.presence-change{align-self:flex-start;background:none;border:0;padding:4px 0;min-height:32px;font:inherit;font-size:13px;color:var(--muted,var(--c-5f6b62ff));text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.presence-change:hover{color:var(--text)}
+.presence-dark .presence-change{color:var(--c-e9edf2ff)}

@@ -6,6 +6,14 @@ export const STATUS_LABELS: Record<AssignmentStatus, string> = {
   declined: 'Não poderá',
 };
 
+/**
+ * Whoever was scheduled and never answered counts as confirmed once the service
+ * date has passed: they were there unless they said otherwise.
+ */
+export function settledStatus(status: AssignmentStatus | undefined, serviceDate: string, today: string): AssignmentStatus | undefined {
+  return status === 'pending' && serviceDate < today ? 'confirmed' : status;
+}
+
 /** The date a person marked as unavailable, if any. */
 export function unavailableOn(data: Pick<MinistryData, 'unavailability'>, personId: string, date: string): Unavailability | undefined {
   return data.unavailability?.find(item => item.personId === personId && item.date === date);

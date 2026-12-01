@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { presenceSummary, unavailableOn, upcomingUnavailability } from './presence';
+import { presenceSummary, settledStatus, unavailableOn, upcomingUnavailability } from './presence';
 
 const data = {
   unavailability: [
@@ -40,5 +40,12 @@ describe('presença e datas indisponíveis', () => {
   });
   it('lista só as próximas datas da pessoa, em ordem', () => {
     expect(upcomingUnavailability(data, 'p1', '2026-11-25').map(item => item.date)).toEqual(['2026-11-29', '2026-12-06']);
+  });
+  it('considera confirmado quem não respondeu depois que a data do culto passou', () => {
+    expect(settledStatus('pending', '2026-11-29', '2026-12-01')).toBe('confirmed');
+    expect(settledStatus('pending', '2026-12-01', '2026-12-01')).toBe('pending');
+    expect(settledStatus('pending', '2026-12-06', '2026-12-01')).toBe('pending');
+    expect(settledStatus('declined', '2026-11-29', '2026-12-01')).toBe('declined');
+    expect(settledStatus(undefined, '2026-11-29', '2026-12-01')).toBeUndefined();
   });
 });

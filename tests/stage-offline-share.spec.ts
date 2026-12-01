@@ -132,7 +132,10 @@ test('integrante confirma presença, marca data indisponível e o líder vê os 
   await page.getByRole('button', { name: 'Confirmar presença' }).click();
   await expect(page.getByRole('group', { name: 'Sua presença neste culto' }).getByText('Confirmado')).toBeVisible();
   expect(service.assignments.filter(item => item.personId === me.id).every(item => item.status === 'confirmed')).toBe(true);
-  await page.getByRole('button', { name: 'Não poderei' }).click();
+  // Once confirmed the question goes away; only a quiet way to back out stays.
+  await expect(page.getByRole('button', { name: 'Confirmar presença' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Não poderei' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Não vou mais poder' }).click();
   await page.getByLabel(/Motivo/).fill('Viagem');
   await page.getByRole('button', { name: 'Avisar que não poderei' }).click();
   await expect(page.getByText('Motivo: Viagem')).toBeVisible();

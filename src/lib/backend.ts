@@ -1,5 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AccountInfo, MinistryData, Person, Profile, Service, Song, SongSuggestion, Tag } from '../types';
+import { settledStatus } from './presence';
+import { ministryToday } from './service-calendar';
 
 /** What a member may change in the team record linked to their account. */
 export interface MyPersonUpdate {
@@ -213,6 +215,7 @@ async function loadParts(db: SupabaseClient, parts: DataPart[]): Promise<Partial
       check(services.error);
       check(assignments.error);
       check(repertoire.error);
+      const today = ministryToday();
       return {
         services: (services.data ?? []).map(row => ({
           id: row.id,
@@ -227,7 +230,9 @@ async function loadParts(db: SupabaseClient, parts: DataPart[]): Promise<Partial
               id: link.id,
               personId: link.person_id,
               function: link.function,
-              ...(typeof link.status === 'string' ? { status: link.status, statusNote: link.status_note || '' } : {}),
+              ...(typeof link.status === 'string'
+                ? { status: settledStatus(link.status, row.date, today), statusNote: link.status_note || '' }
+                : {}),
             })),
           repertoire: (repertoire.data ?? [])
             .filter(link => link.service_id === row.id)

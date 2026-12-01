@@ -37,6 +37,7 @@ import { validateService } from '../lib/validation';
 import { buildServiceShareText, whatsappShareUrl } from '../lib/service-share';
 import PresenceButtons, { StatusBadge } from '../components/PresenceButtons';
 import { presenceSummary, unavailableOn } from '../lib/presence';
+import { ministryToday } from '../lib/service-calendar';
 import { singerKeys } from '../lib/member-profile';
 import { isPendingChords } from '../lib/suggestions';
 import '../components/member-profile.css';
@@ -682,9 +683,9 @@ export default function ServicePage() {
         <section className="card culto-presence-card" aria-label="Sua escala neste culto">
           <p>
             Você está na escala como <strong>{[...new Set(myAssignments.map(item => item.function))].join(' e ')}</strong>.{' '}
-            {(myAssignments[0].status ?? 'pending') === 'pending' ? 'Vai poder?' : ''}
+            {(myAssignments[0].status ?? 'pending') === 'pending' && service.date >= ministryToday() ? 'Vai poder?' : ''}
           </p>
-          <PresenceButtons assignments={myAssignments} />
+          <PresenceButtons assignments={myAssignments} past={service.date < ministryToday()} />
         </section>
       )}
       <div className="member-tabs culto-tabs" role="tablist" aria-label="Seções do culto">
