@@ -214,10 +214,22 @@ test('músico consulta e transpõe sem ações de edição', async ({ page }) =>
   await expect(page.getByRole('link', { name: 'Administração', exact: true })).toHaveCount(0);
 });
 
-test('líder planeja cultos e escala sem editar a biblioteca', async ({ page }) => {
-  await loginAs(page, 'leader');
+test('líder planeja cultos e cadastra músicas, mas não exclui nem muda a equipe', async ({ page }) => {
+  const mock = await loginAs(page, 'leader');
+  await page.goto('/pessoas');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nova pessoa', exact: true })).toHaveCount(0);
   await page.goto('/musicas');
-  await expect(page.getByRole('button', { name: 'Nova música', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Excluir / })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Editar Casa de paz', exact: true }).click();
+  await page.getByRole('dialog').getByLabel('Título', { exact: true }).fill('Casa de paz do líder');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Salvar/ })
+    .click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(mock.data.songs.some(song => song.title === 'Casa de paz do líder')).toBe(true);
+  await expect(page.getByRole('button', { name: 'Nova música', exact: true })).toBeVisible();
   await page.goto('/cultos');
   await page.getByRole('button', { name: 'Lista', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Novo culto', exact: true })).toBeVisible();

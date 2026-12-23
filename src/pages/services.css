@@ -198,3 +198,6 @@ legend.service-step{padding:0}
 /* Presence summary: green only when everybody confirmed. */
 .culto-presence-pill.is-none { background: var(--surface-soft); color: var(--muted); }
 .culto-presence-pill.is-partial { background: var(--c-fff3e5ff); color: var(--c-a34712ff); }
+
+/* The team will be asked to confirm again. */
+.service-form-asks-again { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--c-fff3e5ff); color: var(--c-a34712ff); font-size: 14px; }

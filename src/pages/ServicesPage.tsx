@@ -660,6 +660,13 @@ export function ServiceForm({
   const repeatWeeks = existing ? 0 : editor.repeatWeeks || 0;
   const repeats = weeklyRepeats(draft, repeatWeeks, data.services, repeatIds.current);
   const skippedRepeats = repeatWeeks - repeats.length;
+  // Migration 014 resets the answers when an upcoming service changes date or time.
+  const stored = data.services.find(service => service.id === initial?.id);
+  const asksAgain = Boolean(
+    stored?.assignments.some(item => item.rescheduled !== undefined) &&
+      (stored.date !== draft.date || stored.time !== draft.time) &&
+      draft.date >= ministryToday(),
+  );
   return (
     <form onSubmit={submit} className="service-form">
       <div className="service-form-columns">
@@ -714,6 +721,11 @@ export function ServiceForm({
                 onChange={e => setDraft({ ...draft, time: e.target.value })}
               />
             </label>
+            {asksAgain && (
+              <p className="service-form-full service-form-asks-again" role="status">
+                Ao salvar com nova data ou horário, a equipe já escalada recebe um pedido para confirmar de novo.
+              </p>
+            )}
             <label className="field service-form-full">
               <span>Tipo de culto</span>
               <input

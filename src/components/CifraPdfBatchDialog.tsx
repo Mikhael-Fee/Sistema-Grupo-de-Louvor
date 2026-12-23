@@ -50,7 +50,7 @@ function entryProblem(entry: PdfEntry): string | null {
 
 /** A separate library action: it never opens or changes the individual editor. */
 export default function CifraPdfBatchDialog({ onClose, onSaved }: { onClose: () => void; onSaved?: (savedCount: number) => void }) {
-  const { data, saveSong, busy, canEditLibrary } = useMinistry();
+  const { data, saveSong, busy, canEditSongs } = useMinistry();
   const [entries, setEntries] = useState<PdfEntry[]>([]);
   const entriesRef = useRef<PdfEntry[]>([]);
   const songsRef = useRef(data.songs);
@@ -106,7 +106,7 @@ export default function CifraPdfBatchDialog({ onClose, onSaved }: { onClose: () 
   async function chooseFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.currentTarget.files || []);
     event.currentTarget.value = '';
-    if (!files.length || reader.current || saveLock.current || !canEditLibrary) return;
+    if (!files.length || reader.current || saveLock.current || !canEditSongs) return;
     const selectionError = validatePdfBatchSelection(
       files,
       entriesRef.current.length,
@@ -220,7 +220,7 @@ export default function CifraPdfBatchDialog({ onClose, onSaved }: { onClose: () 
   }
 
   async function saveSelected() {
-    if (saveLock.current || reader.current || busy || !canEditLibrary) return;
+    if (saveLock.current || reader.current || busy || !canEditSongs) return;
     const pending = entriesRef.current.filter(entry => entry.status === 'ready' && entry.selected);
     if (!pending.length) {
       setError('Selecione pelo menos uma música para salvar.');
@@ -307,7 +307,7 @@ export default function CifraPdfBatchDialog({ onClose, onSaved }: { onClose: () 
           <button
             type="button"
             className="button button-secondary"
-            disabled={reading || saving || busy || !canEditLibrary || entries.length >= 20}
+            disabled={reading || saving || busy || !canEditSongs || entries.length >= 20}
             aria-describedby={hintId}
             onClick={() => inputRef.current?.click()}
           >
@@ -339,7 +339,7 @@ export default function CifraPdfBatchDialog({ onClose, onSaved }: { onClose: () 
           accept="application/pdf,.pdf"
           className="cifra-pdf-batch-input"
           aria-label="Arquivos PDF das cifras"
-          disabled={reading || saving || !canEditLibrary}
+          disabled={reading || saving || !canEditSongs}
           tabIndex={-1}
           onChange={event => void chooseFiles(event)}
         />
@@ -582,7 +582,7 @@ export default function CifraPdfBatchDialog({ onClose, onSaved }: { onClose: () 
           <button
             type="button"
             className="button button-primary"
-            disabled={!selected.length || Boolean(selectedProblem) || reading || saving || busy || !canEditLibrary}
+            disabled={!selected.length || Boolean(selectedProblem) || reading || saving || busy || !canEditSongs}
             onClick={() => void saveSelected()}
           >
             {saving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}

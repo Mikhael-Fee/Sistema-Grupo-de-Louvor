@@ -184,7 +184,7 @@ Valide o domínio final com [TESTE-PUBLICO.md](TESTE-PUBLICO.md), incluindo logi
 | Sem login | Tela de entrada; nenhuma leitura do ministério por tabelas ou RPCs públicos antigos |
 | Conta ainda não aprovada | Consulta somente o próprio perfil; aguarda aprovação do acesso privado |
 | Músico aprovado | Lê dados privados autorizados e transpõe; não altera cadastros ou cultos |
-| Líder aprovado | Planeja cultos, escala e repertório; não altera catálogo, equipe, etiquetas ou perfis |
+| Líder aprovado | Planeja cultos, escala e repertório; cadastra e edita músicas (após a 014), sem excluir; não altera equipe, etiquetas ou perfis |
 | Administrador aprovado | Gerencia catálogo, equipe, etiquetas, planejamento e perfis; criação pelo dia livre do calendário |
 
 RLS e privilégios protegem essas regras independentemente da interface. `save_song` e `save_service` validam o papel aprovado e salvam agregados em transação: um vínculo inválido desfaz a operação. Excluir música/pessoa usada no culto ou pessoa vinculada a conta é rejeitado; retirar uma função em uso na escala também é bloqueado. Etiquetas excluídas removem seus vínculos, e excluir um culto remove sua escala e repertório.

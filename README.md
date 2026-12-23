@@ -100,6 +100,7 @@ Depois da 006, cada arquivo é colado e executado uma vez, em ordem, no SQL Edit
 | 011 | sugestões de louvores |
 | 012 | aviso de sugestão aprovada |
 | 013 | e-mails de login e senha temporária |
+| 014 | líderes cadastram músicas; mudar data ou horário pede nova confirmação |
 
 ```sh
 npm run typecheck

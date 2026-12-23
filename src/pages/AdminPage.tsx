@@ -261,7 +261,7 @@ export default function AdminPage() {
           <article>
             <UserCheck size={20} />
             <h3>Líder</h3>
-            <p>Organiza cultos, escolhe músicas, define tons e monta a escala da equipe.</p>
+            <p>Organiza cultos, cadastra e edita músicas, define tons e monta a escala da equipe.</p>
           </article>
           <article>
             <Users size={20} />

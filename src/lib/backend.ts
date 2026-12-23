@@ -203,6 +203,7 @@ function serviceFromRows(row: Row, team: Row[], songs: Row[], today: string): Se
       ...(typeof link.status === 'string'
         ? { status: settledStatus(link.status as AssignmentStatus, row.date, today), statusNote: link.status_note || '' }
         : {}),
+      ...(typeof link.rescheduled === 'boolean' ? { rescheduled: link.rescheduled } : {}),
     })),
     repertoire: songs.map(link => ({
       id: link.id,

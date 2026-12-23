@@ -10,7 +10,7 @@ import './songs.css';
 export default function CifraMobileImportPage() {
   const [pending] = useState(pendingMobileCifra);
   const [editing, setEditing] = useState(false);
-  const { canEditLibrary } = useMinistry();
+  const { canEditSongs } = useMinistry();
   const navigate = useNavigate();
   function discard() {
     clearPendingMobileCifra();
@@ -31,13 +31,13 @@ export default function CifraMobileImportPage() {
             <pre className="songs-mobile-received" tabIndex={0} aria-label="Prévia da cifra recebida">
               {pending.song.content?.slice(0, 12_000)}
             </pre>
-            {canEditLibrary ? (
+            {canEditSongs ? (
               <button className="button button-primary" onClick={() => setEditing(true)}>
                 <Download size={16} />
                 Revisar e salvar na biblioteca
               </button>
             ) : (
-              <p>Uma conta administradora pode salvar esta cifra na biblioteca. A transferência não altera os dados do ministério.</p>
+              <p>Líderes e administradores podem salvar esta cifra na biblioteca. A transferência não altera os dados do ministério.</p>
             )}
             <div className="form-actions">
               <button className="button button-secondary" onClick={discard}>

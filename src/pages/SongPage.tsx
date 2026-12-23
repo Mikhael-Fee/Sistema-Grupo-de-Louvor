@@ -82,7 +82,7 @@ export default function SongPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { data, canEditLibrary, canPlan, saveService, busy, profile } = useMinistry();
+  const { data, canEditSongs, canPlan, saveService, busy, profile } = useMinistry();
   const song = data.songs.find(item => item.id === id);
   const service = data.services.find(item => item.id === searchParams.get('service'));
   const setlistItem = service?.repertoire.find(item => item.id === searchParams.get('item') && item.songId === id);
@@ -108,12 +108,12 @@ export default function SongPage() {
   const readerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (editing || !id || !profile || !canEditLibrary || !isFirefoxInstalledApp()) return;
+    if (editing || !id || !profile || !canEditSongs || !isFirefoxInstalledApp()) return;
     const { pending } = pendingCurrentTabImport(profile.id, null);
     // Back may reload the detail document instead of restoring the open editor.
     // Let the library resume/cancel the worker and reopen this same song draft.
     if (pending?.target === id) navigate(`/musicas?candeia_import=${pending.requestId}`, { replace: true });
-  }, [editing, id, profile?.id, canEditLibrary, navigate]);
+  }, [editing, id, profile?.id, canEditSongs, navigate]);
 
   useEffect(() => {
     const mine = id ? readPersonal(id) : {};
@@ -468,7 +468,7 @@ export default function SongPage() {
               </div>
             </div>
             <div className="song-actions" role="group" aria-label="Ações da música">
-              {canEditLibrary && (
+              {canEditSongs && (
                 <button className="button button-secondary song-action" aria-label="Editar música" onClick={() => setEditing(true)}>
                   <Pencil size={16} />
                   <span>Editar</span>

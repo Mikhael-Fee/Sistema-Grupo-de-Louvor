@@ -155,3 +155,23 @@ test('a equipe do culto não fica vazia sem confirmação', async ({ page }) => 
   await expect(dialog.getByText(/Ninguém está selecionado/)).toBeVisible();
   expect(mock.data.services[0].assignments).toHaveLength(total);
 });
+
+test('mudar o horário avisa o líder e pede nova confirmação à equipe', async ({ page }) => {
+  const mock = await setupMockMinistry(page, 'leader');
+  const service = mock.data.services[0];
+  service.assignments.forEach(assignment => (assignment.status = 'confirmed'));
+  await mock.login();
+  await page.goto(`/cultos/${service.id}`);
+  await page.getByRole('button', { name: 'Mais opções do culto', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Editar culto', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const warning = dialog.getByText(/a equipe já escalada recebe um pedido para confirmar de novo/);
+  await expect(warning).toHaveCount(0);
+  await dialog.getByLabel('Horário', { exact: true }).fill('17:15');
+  await expect(warning).toBeVisible();
+  await dialog.getByRole('button', { name: 'Salvar culto', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('A data ou o horário deste culto mudou. Confirme de novo.')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirmar presença', exact: true }).click();
+  await expect(page.getByText(/Confirme de novo/)).toHaveCount(0);
+});

@@ -134,6 +134,16 @@ describe('avisos de escala por e-mail e notificação', () => {
     });
   });
 
+  it('quando o culto muda de data, diz que mudou e pede nova confirmação', () => {
+    const content = api.noticeContent({ ...row, rescheduled: true }, 'https://louvor.example.test');
+    expect(content.push).toEqual({
+      title: 'Mudou a data ou o horário',
+      body: 'Culto de domingo · agora domingo, 29/11 às 19:30 · Confirme de novo',
+      url: `/cultos/${SERVICE}`,
+    });
+    expect(content.text).toContain('Confirme de novo');
+  });
+
   it('entrega a chave pública e recusa pedidos sem sessão ou sem culto antes de qualquer envio', async () => {
     const fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);

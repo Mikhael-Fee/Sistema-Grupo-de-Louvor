@@ -89,7 +89,8 @@ A migração `004_profile_photos.sql` acrescenta `photo_url` opcional em perfis 
 | --- | --- | --- | --- | --- |
 | Ler cultos, nomes, funções, músicas e etiquetas | Sim | Sim | Sim | Se a consulta estiver liberada |
 | Ler e-mails cadastrados na equipe | Sim | Sim | Sim | Não |
-| Gerenciar músicas, pessoas, etiquetas | Sim | Não | Não | Não |
+| Cadastrar e editar músicas | Sim | Sim (após a 014) | Não | Não |
+| Excluir músicas; gerenciar pessoas e etiquetas | Sim | Não | Não | Não |
 | Criar/editar cultos, escala e repertório | Sim | Sim | Não | Não |
 | Consultar todos os perfis, aprovar acessos e alterar papéis | Sim | Não | Não | Não |
 | Liberar/desativar consulta sem cadastro | Sim | Não | Não | Não |

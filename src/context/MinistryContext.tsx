@@ -17,7 +17,10 @@ interface MinistryContextValue {
   loading: boolean;
   busy: boolean;
   error: string | null;
+  /** Team, tags and deleting songs: administrators only. */
   canEditLibrary: boolean;
+  /** Adding and editing songs: administrators and leaders (migration 014). */
+  canEditSongs: boolean;
   canPlan: boolean;
   /** When set, the app is showing the copy saved on this device at that time (no connection). */
   offlineSavedAt: string | null;
@@ -350,6 +353,7 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
     weakSignal,
     offlineReadyAt,
     canEditLibrary: Boolean(!offlineSavedAt && profile?.approved && profile.role === 'admin'),
+    canEditSongs: Boolean(!offlineSavedAt && profile?.approved && ['admin', 'leader'].includes(profile.role)),
     canPlan: Boolean(!offlineSavedAt && profile?.approved && ['admin', 'leader'].includes(profile.role)),
     async signOut() {
       // The device copy belongs to this account only.
@@ -384,7 +388,7 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
     async saveSong(song) {
       check(validateSong(song));
       if (song.tagIds.some(id => !data.tags.some(t => t.id === id))) throw new Error('Uma etiqueta selecionada não existe.');
-      await mutate('library', ['songs'], () => repository.saveSong(song));
+      await mutate('plan', ['songs'], () => repository.saveSong(song));
     },
     async deleteSong(id) {
       if (data.services.some(s => s.repertoire.some(i => i.songId === id)))
