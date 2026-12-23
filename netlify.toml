@@ -4,7 +4,9 @@
   # Each production publish costs Netlify credits. Skip the build (exit 0) when
   # the change touches only tests, documentation, CI or database migrations,
   # which do not change the published site.
-  ignore = "git diff --quiet \"$CACHED_COMMIT_REF\" \"$COMMIT_REF\" -- . ':(exclude)tests' ':(exclude,glob)src/**/*.test.ts' ':(exclude)docs' ':(exclude,glob)*.md' ':(exclude).github' ':(exclude)supabase' ':(exclude)playwright.config.ts'"
+  # Production compares with the previous commit on main: the build cache may hold a deploy preview of
+  # the same files, which would cancel the publish (it happened with #25). An error here means "build".
+  ignore = "git diff --quiet \"$([ \"$CONTEXT\" = production ] && echo \"$COMMIT_REF^\" || echo \"$CACHED_COMMIT_REF\")\" \"$COMMIT_REF\" -- . ':(exclude)tests' ':(exclude,glob)src/**/*.test.ts' ':(exclude)docs' ':(exclude,glob)*.md' ':(exclude).github' ':(exclude)supabase' ':(exclude)playwright.config.ts'"
 
 [build.environment]
   NODE_VERSION = "24"
