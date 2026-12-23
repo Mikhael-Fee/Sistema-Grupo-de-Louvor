@@ -137,3 +137,41 @@ describe('tom provável menor', () => {
     expect(tonality.writtenKey).toBe('Bb');
   });
 });
+
+describe('tom do início em músicas que mudam de tom', () => {
+  const verse = (chords: string[], times: number) =>
+    Array(times)
+      .fill(chords.map(chord => `[${chord}]lá`).join(' '))
+      .join('\n');
+  const inG = ['G', 'D/F#', 'Em', 'C', 'D', 'G'];
+  const inA = ['A', 'E/G#', 'F#m', 'D', 'E', 'A'];
+  it.each([
+    [4, 2],
+    [2, 4],
+    [2, 8],
+  ])('sugere G quando %i trechos em G sobem para %i em A', (low, high) => {
+    const resolved = resolveSourceTonality(source({ content: `${verse(inG, low)}\n${verse(inA, high)}` }));
+    expect(resolved).toMatchObject({ writtenKey: 'G', churchKey: 'G' });
+    if (high > low) {
+      expect(resolved.requiresKeyConfirmation).toBe(true);
+      expect(resolved.source.keyWarning).toContain('começar em G');
+    }
+  });
+  it('mantém o tom informado sem aviso quando a música começa nele e sobe depois', () => {
+    const resolved = resolveSourceTonality(source({ originalKey: 'G', content: `${verse(inG, 2)}\n${verse(inA, 8)}` }));
+    expect(resolved).toMatchObject({ writtenKey: 'G', requiresKeyConfirmation: false });
+    expect(resolved.source.keyWarning).toBeUndefined();
+  });
+  it('avisa e pede confirmação quando a fonte informa A e os acordes estão em G', () => {
+    const resolved = resolveSourceTonality(source({ originalKey: 'A', content: verse(inG, 4) }));
+    expect(resolved).toMatchObject({ writtenKey: 'A', requiresKeyConfirmation: true });
+    expect(resolved.source.keyWarning).toContain('parecem estar em G');
+  });
+  it('não avisa por acordes fora do campo, tom menor relativo ou capotraste', () => {
+    const quiet = (value: Partial<SongSearchResult>) =>
+      expect(resolveSourceTonality(source(value))).toMatchObject({ requiresKeyConfirmation: false, source: { keyWarning: undefined } });
+    quiet({ originalKey: 'G', content: verse(['G', 'F', 'C', 'Cm', 'G', 'A7', 'D', 'G'], 4) });
+    quiet({ originalKey: 'Em', content: verse(['Em', 'C', 'G', 'D', 'B7', 'Em'], 4) });
+    quiet({ soundingKey: 'Bb', capo: 3, content: verse(inG, 4) });
+  });
+});

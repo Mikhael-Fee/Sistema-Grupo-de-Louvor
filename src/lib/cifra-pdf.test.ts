@@ -32,6 +32,18 @@ describe('PDF de cifra', () => {
     expect(song).toMatchObject({ title: 'Canção', artist: '', originalKey: undefined });
     expect(stripChords(song.content || '')).toBe('Nossa luz nos guia\nSeguimos em paz');
   });
+  it('não troca música e artista no PDF da página de impressão, cujo título traz o artista primeiro', () => {
+    const page = 'Canção de teste\nEquipe da fonte\nComposição de: Equipe da fonte\nTom: G\nG D\nNossa luz nos guia\nC G\nSeguimos em paz';
+    expect(songFromPdfText(page, 'Equipe da fonte - Canção de teste - Cifra Club')).toMatchObject({
+      title: 'Canção de teste',
+      artist: 'Equipe da fonte',
+    });
+    expect(songFromPdfText(page).content).not.toContain('Composição');
+    expect(songFromPdfText(page, 'Canção de teste - Equipe da fonte - Cifra Club')).toMatchObject({
+      title: 'Canção de teste',
+      artist: 'Equipe da fonte',
+    });
+  });
   it('remove rodapé e cabeçalho de impressão sem substituir artista por navegação', () => {
     const song = songFromPdfText(
       '08/10/2026, 15:45  Canção - Equipe - Cifra Club\nMenu principal\nCanção\nEquipe\nTom: C\nC G\nUma chama\nhttps://www.cifraclub.com.br/equipe/cancao/  1/2',

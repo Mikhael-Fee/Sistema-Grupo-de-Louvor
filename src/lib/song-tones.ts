@@ -1,7 +1,7 @@
 import { cleanChordSheet } from './cifraclub';
 import { chordSegments, KEYS, transposeContent } from './music';
 import { relativeMajor, sourceKey, type SongSearchResult } from './song-search';
-import { estimateSongKey } from './key-estimate';
+import { estimateOpeningKey, estimateSongKey } from './key-estimate';
 import type { Song } from '../types';
 
 export function hasWrittenChords(content: string): boolean {
@@ -19,34 +19,44 @@ export interface SourceTonality {
 /** Import defaults follow the written chords: sounding Bb with capo 3 is G.
  * Explicit shape metadata already accounts for the capo and must not shift twice.
  * Harmonic estimates are marked probable; ambiguous estimates need confirmation.
+ * The key is always the one at the start of the song, even when it modulates later.
  */
 export function resolveSourceTonality(input: SongSearchResult): SourceTonality {
   const written = !input.keyEstimate ? sourceKey(input.originalKey) : null;
   const sounding = sourceKey(input.soundingKey);
   const capo = Number.isInteger(input.capo) && input.capo! >= 0 && input.capo! <= 12 ? input.capo! : 0;
   const conflict = /conflit|diferentes|contradit/i.test(input.keyUnknownReason || '');
+  const cleaned = cleanChordSheet(input.content || '');
+  const chords = input.kind === 'chords' && hasWrittenChords(cleaned);
+  const opening = chords ? estimateOpeningKey(cleaned) : null;
+  // The informed key stays selected, but a sheet written in another key would transpose wrongly.
+  const mismatch = (key: string) =>
+    opening && opening.key !== key
+      ? `A fonte informa ${key}, mas os acordes do início parecem estar em ${opening.key}. Confira o tom antes de salvar.`
+      : undefined;
   if (written && !conflict)
     return {
-      source: { ...input, originalKey: written, keyEstimate: undefined },
+      source: { ...input, originalKey: written, keyEstimate: undefined, keyWarning: mismatch(written) },
       writtenKey: written,
       churchKey: written,
       estimated: false,
-      requiresKeyConfirmation: false,
+      requiresKeyConfirmation: Boolean(mismatch(written)),
     };
   if (sounding && !conflict) {
     const key = KEYS[(KEYS.indexOf(sounding) - capo + 12) % 12];
     return {
-      source: { ...input, originalKey: key, keyUnknownReason: undefined, keyEstimate: undefined },
+      source: { ...input, originalKey: key, keyUnknownReason: undefined, keyEstimate: undefined, keyWarning: mismatch(key) },
       writtenKey: key,
       churchKey: key,
       estimated: false,
-      requiresKeyConfirmation: false,
+      requiresKeyConfirmation: Boolean(mismatch(key)),
     };
   }
-  const cleaned = cleanChordSheet(input.content || '');
-  const chords = input.kind === 'chords' && hasWrittenChords(cleaned);
-  const estimate = chords ? estimateSongKey(cleaned) : null;
-  const usable = Boolean(estimate && estimate.confidence !== 'low' && !conflict);
+  const whole = chords ? estimateSongKey(cleaned) : null;
+  const wholeKey = whole ? (whole.mode === 'minor' ? relativeMajor(whole.key) : whole.key) : null;
+  const modulates = Boolean(opening && wholeKey && opening.key !== wholeKey);
+  const estimate = modulates ? opening!.estimate : whole;
+  const usable = Boolean(!modulates && estimate && estimate.confidence !== 'low' && !conflict);
   // A probable Gm uses the chords of Bb; the base for transposition is the major key.
   const estimated = estimate ? (estimate.mode === 'minor' ? relativeMajor(estimate.key) : estimate.key) : null;
   return {
@@ -55,6 +65,9 @@ export function resolveSourceTonality(input: SongSearchResult): SourceTonality {
       originalKey: usable ? estimated! : undefined,
       keyEstimate: estimate || undefined,
       keyUnknownReason: usable ? undefined : input.keyUnknownReason,
+      keyWarning: modulates
+        ? `A música parece começar em ${opening!.key} e mudar de tom depois. O tom sugerido é o do início; confira antes de salvar.`
+        : undefined,
     },
     writtenKey: estimated,
     churchKey: estimated,

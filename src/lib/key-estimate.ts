@@ -197,3 +197,29 @@ export function estimateSongKey(content: string): SongKeyEstimate | null {
     .map(candidate => ({ key: KEYS[candidate.root], mode: candidate.mode }));
   return { key: KEYS[best.root], mode: best.mode, confidence, borrowedChords: best.borrowedChords, alternatives };
 }
+
+/** Major-scale name shared by a key and its relative minor: the app stores Em as G. */
+const familyOf = ({ key, mode }: { key: string; mode: SongKeyMode }) => (mode === 'minor' ? KEYS[(KEYS.indexOf(key) + 3) % 12] : key);
+
+/**
+ * Key of the start of the song, ignoring a key change later on. Returns null unless
+ * every plausible reading of the opening chords shares the same key signature, so a
+ * chord borrowed in the introduction does not become a false modulation.
+ */
+export function estimateOpeningKey(content: string): { key: string; estimate: SongKeyEstimate } | null {
+  if (!content || content.length > 100_000) return null;
+  const chords = chordSegments(content).flatMap(segment => (segment.chord ? [segment.chord] : []));
+  for (const size of [16, 12, 8]) {
+    if (chords.length < size) continue;
+    const estimate = estimateSongKey(
+      chords
+        .slice(0, size)
+        .map(chord => `[${chord}]`)
+        .join(' '),
+    );
+    if (!estimate || estimate.borrowedChords.length) continue;
+    const key = familyOf(estimate);
+    if (estimate.alternatives.every(alternative => familyOf(alternative) === key)) return { key, estimate };
+  }
+  return null;
+}
