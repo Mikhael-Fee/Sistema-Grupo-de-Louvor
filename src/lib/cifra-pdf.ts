@@ -91,10 +91,17 @@ export function pdfPageLines(words: PdfWord[], pageWidth: number): string[] {
       break;
     }
   }
-  if (split === null) return rows.map(row => textRow(row, origin));
+  // The closest rows show the line height; a clearly larger gap is a blank line in the sheet.
+  const step = Math.min(...rows.slice(1).map((row, index) => Math.max(row[0].y - rows[index][0].y, row[0].height)));
+  const print = (group: PdfWord[][], left: number): string[] =>
+    group.flatMap((row, index) => {
+      const gap = index ? row[0].y - group[index - 1][0].y : 0;
+      return rows.length >= 6 && gap > step * 1.6 ? ['', textRow(row, left)] : [textRow(row, left)];
+    });
+  if (split === null) return print(rows, origin);
   const header: string[] = [];
-  const left: string[] = [];
-  const right: string[] = [];
+  const left: PdfWord[][] = [];
+  const right: PdfWord[][] = [];
   const rightOrigin = Math.min(...items.filter(item => item.x >= split!).map(item => item.x));
   for (const row of rows) {
     if (row.some(item => item.x < split! && item.x + item.width > split!)) {
@@ -103,33 +110,68 @@ export function pdfPageLines(words: PdfWord[], pageWidth: number): string[] {
     }
     const a = row.filter(item => item.x < split!);
     const b = row.filter(item => item.x >= split!);
-    if (a.length) left.push(textRow(a, origin));
-    if (b.length) right.push(textRow(b, rightOrigin));
+    if (a.length) left.push(a);
+    if (b.length) right.push(b);
   }
-  return [...header, ...left, '', ...right];
+  return [...header, ...print(left, origin), '', ...print(right, rightOrigin)];
+}
+
+/** A page break hides whether a stanza ended there; only a section title makes that certain. */
+function joinPrinted(parts: string[][]): string[] {
+  return parts.flatMap((part, index) => (index && /^\s*\[/.test(part.find(line => line.trim()) || '') ? ['', ...part] : part));
+}
+
+interface SheetLine {
+  text: string;
+  /** A blank line comes before this one in the PDF. */
+  gap: boolean;
+}
+
+/** Keep the lines that pass; the blank line before a dropped one stays with the next line kept. */
+function keepLines(lines: SheetLine[], keep: (line: SheetLine, index: number) => boolean): SheetLine[] {
+  const kept: SheetLine[] = [];
+  let gap = false;
+  lines.forEach((line, index) => {
+    gap ||= line.gap;
+    if (!keep(line, index)) return;
+    kept.push({ text: line.text, gap });
+    gap = false;
+  });
+  return kept;
+}
+
+function sheetText(lines: SheetLine[]): string {
+  return lines
+    .flatMap(({ text, gap }, index) => {
+      // One chord printed a blank line above its lyric still belongs to that lyric.
+      const chord = lines[index - 1]?.text || '';
+      const before = lines[index - 2]?.text || '';
+      const detached = isChordRow(chord) && !isChordRow(text) && !/^\s*[[(]/.test(text) && !isChordRow(before) && !/^\s*\[/.test(before);
+      return gap && !detached ? ['', text] : [text];
+    })
+    .join('\n');
 }
 
 /** The credits can wrap onto more rows: everything up to the key belongs to "Composição de:". */
-function withoutCredits(lines: string[]): string[] {
-  const start = lines.findIndex(line => /^composi[çc][aã]o\s+de\s*:/i.test(line.trim()));
+function withoutCredits(lines: SheetLine[]): SheetLine[] {
+  const start = lines.findIndex(({ text: line }) => /^composi[çc][aã]o\s+de\s*:/i.test(line.trim()));
   if (start < 0) return lines;
   const next = lines
     .slice(start + 1, start + 8)
-    .findIndex(line => isChordRow(line) || /^(?:\[|(?:tom|key|capotraste|capo|afina[çc][aã]o|tuning)\b)/i.test(line.trim()));
-  return lines.filter((_, index) => index < start || index > start + Math.max(0, next));
+    .findIndex(({ text: line }) => isChordRow(line) || /^(?:\[|(?:tom|key|capotraste|capo|afina[çc][aã]o|tuning)\b)/i.test(line.trim()));
+  return keepLines(lines, (_, index) => index < start || index > start + Math.max(0, next));
 }
 
 /**
  * Keyboard and guitar drawings are printed as "Parte 1 de 4" plus the chord drawn. Without the
  * picture, that pair would be read as lyrics. A chord row directly above lyrics is always kept.
  */
-function withoutDiagramCaptions(lines: string[]): string[] {
+function withoutDiagramCaptions(lines: SheetLine[]): SheetLine[] {
   const caption = (line?: string) => /^[[(]?parte \d{1,2} de \d{1,2}[\])]?:?$/i.test((line || '').replace(/\s+/g, ' ').trim());
-  const filled = lines.filter(line => line.trim());
-  return filled.filter((line, index) => {
+  return keepLines(lines, ({ text: line }, index) => {
     if (caption(line)) return false;
-    if (!caption(filled[index - 1]) || !isChordRow(line)) return true;
-    const following = filled[index + 1];
+    if (!caption(lines[index - 1]?.text) || !isChordRow(line)) return true;
+    const following = lines[index + 1]?.text;
     return Boolean(following) && !caption(following) && !isChordRow(following) && !/^\s*\[/.test(following);
   });
 }
@@ -165,17 +207,19 @@ export function songFromPdfText(raw: string, metadataTitle = '', filename = ''):
         ),
       )
       .find(Boolean) || '';
+  const printedLines = raw.split('\n').map(line => line.trimEnd());
   let lines = withoutCredits(
-    raw
-      .split('\n')
-      .map(line => line.trimEnd())
-      .filter(line => line.trim() && !boilerplate(line)),
+    keepLines(
+      printedLines.map((text, index) => ({ text, gap: index > 0 && !printedLines[index - 1].trim() })),
+      // A line with only a backslash is a typing slip on the site.
+      ({ text }) => Boolean(text.trim()) && !boilerplate(text) && !/^\s*\\+$/.test(text),
+    ),
   );
-  if (lines.some(line => /parte \d{1,2} de \d{1,2}/i.test(line))) lines = withoutDiagramCaptions(lines);
-  const firstChord = lines.findIndex(line => isChordRow(line) || hasWrittenChords(line));
+  if (lines.some(({ text: line }) => /parte \d{1,2} de \d{1,2}/i.test(line))) lines = withoutDiagramCaptions(lines);
+  const firstChord = lines.findIndex(({ text: line }) => isChordRow(line) || hasWrittenChords(line));
   const candidates = lines
     .slice(0, firstChord < 0 ? 0 : firstChord)
-    .map(line => line.trim())
+    .map(({ text }) => text.trim())
     .filter(
       line =>
         line &&
@@ -198,9 +242,11 @@ export function songFromPdfText(raw: string, metadataTitle = '', filename = ''):
   const title = (pair?.title || (heading && heading.length <= 200 ? heading : '') || filename.replace(/\.pdf$/i, '').trim()).slice(0, 200);
   const artist = sourceArtist(pair?.artist || candidates[1] || '');
   const metadataLines = new Set([title, artist, ...(printed?.rows || [])].filter(Boolean));
-  lines = lines.filter((line, index) => !(index < Math.max(3, printed?.rows.length || 0) && metadataLines.has(line.trim())));
-  const parsed = parseCifraClubText(lines.join('\n'));
-  if (!hasWrittenChords(parsed.content))
+  lines = lines.filter(({ text }, index) => !(index < Math.max(3, printed?.rows.length || 0) && metadataLines.has(text.trim())));
+  const parsed = parseCifraClubText(sheetText(lines));
+  // Removed tablature can leave its blank lines behind.
+  const content = parsed.content.replace(/\n{3,}/g, '\n\n');
+  if (!hasWrittenChords(content))
     throw new Error('Não encontrei acordes neste PDF. Salve a versão com cifra pelo menu Imprimir, e não a página de somente letra.');
   return {
     id: crypto.randomUUID(),
@@ -209,7 +255,7 @@ export function songFromPdfText(raw: string, metadataTitle = '', filename = ''):
     source: sourceUrl ? 'Cifra Club' : 'Arquivo PDF',
     sourceUrl,
     kind: 'chords',
-    content: parsed.content,
+    content,
     originalKey: parsed.originalKey,
     soundingKey: parsed.soundingKey,
     capo: parsed.capo,
@@ -258,7 +304,7 @@ export async function readCifraPdf(file: File, signal?: AbortSignal): Promise<So
     if (document.numPages > MAX_PAGES) throw new Error('O PDF deve ter até 20 páginas. Importe somente uma música por arquivo.');
     const metadata = await document.getMetadata();
     const title = typeof (metadata.info as Record<string, unknown>)?.Title === 'string' ? (metadata.info as { Title: string }).Title : '';
-    const pages: string[] = [];
+    const pages: string[][] = [];
     let totalItems = 0;
     let totalText = 0;
     for (let number = 1; number <= document.numPages; number++) {
@@ -276,11 +322,11 @@ export async function readCifraPdf(file: File, signal?: AbortSignal): Promise<So
       totalItems += words.length;
       if (totalItems > MAX_ITEMS || totalText > MAX_TEXT)
         throw new Error('Este PDF excedeu o limite de leitura. Salve somente a cifra de uma música.');
-      pages.push(pdfPageLines(words, viewport.width).join('\n'));
+      pages.push(pdfPageLines(words, viewport.width));
       page.cleanup();
     }
     aborted();
-    return songFromPdfText(pages.join('\n\n'), title, file.name);
+    return songFromPdfText(joinPrinted(pages).join('\n'), title, file.name);
   } catch (cause) {
     aborted();
     if (deadlineReached) throw new Error('A leitura demorou demais. Salve somente a cifra de uma música e tente novamente.');

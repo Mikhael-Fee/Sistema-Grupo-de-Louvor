@@ -255,4 +255,22 @@ describe('cifra lida no celular, com as linhas quebradas pelo Cifra Club', () =>
     expect(parseCifraClubText('​F    C\n​Luz do mundo').content).toBe('[F]Luz d[C]o mundo');
     expect(parseCifraClubText('﻿G⁠  D\nPaz').content).toBe('[G]Paz[D]');
   });
+  it('parênteses soltos, ponto perdido e anotação não separam os acordes da letra', () => {
+    expect(parseCifraClubText('G  C ( Bm  E7 )\nNossa luz nos guia').content).toBe('[G]Nos[C]sa l[Bm]uz n[E7]os guia');
+    expect(parseCifraClubText('   Eb/G             .\nNossa luz').content).toBe('Nos[Eb/G]sa luz');
+    expect(parseCifraClubText('   D    (Riff 1)\nNossa luz').content).toBe('(Riff 1)\nNos[D]sa luz');
+    expect(parseCifraClubText('   D    Passagem\nNossa luz').content).toBe('Passagem\nNos[D]sa luz');
+  });
+  it('fileira toda entre parênteses ou com anotação no começo continua instrumental', () => {
+    expect(parseCifraClubText('( G  D )\nNossa luz').content).toBe('( [G]  [D] )\nNossa luz');
+    expect(parseCifraClubText('[Intro] (Frase)  G  D/F#\n        (Frase)  G  D\nNossa luz').content).toBe(
+      '[Intro] (Frase)  [G]  [D/F#]\n        (Frase)  [G]  [D]\nNossa luz',
+    );
+    expect(parseCifraClubText('( D  A7(9)  E)\n(G  C7(9))\nNossa luz').content).toBe('( [D]  [A7(9)]  [E])\n([G]  [C7(9)])\nNossa luz');
+    expect(parseCifraClubText('G   (Bm)\nNossa luz').content).toBe('[G]Nossa[Bm] luz');
+    expect(parseCifraClubText('G\nE (Nossa luz)').content).toBe('[G]E (Nossa luz)');
+  });
+  it('remove o título de tablatura com duas partes', () => {
+    expect(cleanChordSheet('[Intro] G D\n[Tab - Solo Intro]\nNossa luz')).toBe('[Intro] G D\nNossa luz');
+  });
 });

@@ -121,15 +121,15 @@ test('falha parcial após gravar mantém UUID no retry e não repete músicas sa
   expect(mock.data.songs.filter(song => song.title === 'Segunda cancao')).toHaveLength(1);
 });
 
-test('revisão em 320px preenche tom provável e recusa seleção acima de 20 PDFs', async ({ page }) => {
+test('revisão em 320px preenche tom provável e recusa seleção acima de 100 PDFs', async ({ page }) => {
   const mock = await loginAs(page);
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto('/musicas');
   await page.getByRole('button', { name: 'Importar PDFs', exact: true }).click();
   const dialog = page.getByRole('dialog');
   const input = dialog.getByLabel('Arquivos PDF das cifras', { exact: true });
-  await input.setInputFiles(Array.from({ length: 21 }, (_, index) => file(`arquivo-${index}.pdf`, cifraPdf('Limite', 'Equipe'))));
-  await expect(dialog.getByRole('alert')).toContainText('20 PDFs');
+  await input.setInputFiles(Array.from({ length: 101 }, (_, index) => file(`arquivo-${index}.pdf`, cifraPdf('Limite', 'Equipe'))));
+  await expect(dialog.getByRole('alert')).toContainText('100 PDFs');
   await expect(dialog.getByRole('textbox', { name: /^Título de / })).toHaveCount(0);
   await input.setInputFiles(file('sem-tom.pdf', cifraPdf('Cancao sem tom', 'Equipe original', '', 'G     A     D     Bm     C')));
   await expect(dialog).toContainText('Leitura concluída');

@@ -4,7 +4,7 @@ import { useMinistry } from '../context/MinistryContext';
 import { KEYS, transposeContent } from '../lib/music';
 import { contentInChurchKey, resolveSourceTonality } from '../lib/song-tones';
 import { notesWithCifraClubSource, sourceKey, type SongSearchResult } from '../lib/song-search';
-import { MAX_BATCH_PDF_BYTES, pdfSongIdentity, validatePdfBatchSelection } from '../lib/cifra-pdf-batch';
+import { MAX_BATCH_PDF_BYTES, MAX_BATCH_PDFS, pdfSongIdentity, validatePdfBatchSelection } from '../lib/cifra-pdf-batch';
 import { validateSong } from '../lib/validation';
 import type { Song } from '../types';
 import { FormError, Modal } from './ui';
@@ -307,7 +307,7 @@ export default function CifraPdfBatchDialog({ onClose, onSaved }: { onClose: () 
           <button
             type="button"
             className="button button-secondary"
-            disabled={reading || saving || busy || !canEditSongs || entries.length >= 20}
+            disabled={reading || saving || busy || !canEditSongs || entries.length >= MAX_BATCH_PDFS}
             aria-describedby={hintId}
             onClick={() => inputRef.current?.click()}
           >
@@ -344,8 +344,8 @@ export default function CifraPdfBatchDialog({ onClose, onSaved }: { onClose: () 
           onChange={event => void chooseFiles(event)}
         />
         <p id={hintId} className="cifra-pdf-batch-hint">
-          Até 20 PDFs, com 8 MB por arquivo e 80 MB no total. Use PDFs com texto selecionável; fotos e digitalizações não são aceitas. A
-          leitura acontece no seu aparelho, um arquivo por vez.
+          Até {MAX_BATCH_PDFS} PDFs, com 8 MB por arquivo e 80 MB no total. Use PDFs com texto selecionável; fotos e digitalizações não são
+          aceitas. A leitura acontece no seu aparelho, um arquivo por vez.
         </p>
         <FormError error={error} />
         {reading && (

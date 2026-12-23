@@ -68,6 +68,35 @@ describe('PDF de cifra', () => {
     expect(song.content).not.toMatch(/Par|Tab|\bde\b/);
     expect(song.content).toMatch(/\[Refrão\]\n\[G\]No\[D\]ssa luz nos guia\n\[C\]Seguimos em paz$/);
   });
+  it('mantém a linha em branco entre estrofes e o par de acorde e letra', () => {
+    const rows = [
+      '[Refrão]',
+      'G',
+      'Nossa luz',
+      'D',
+      'nos guia',
+      '',
+      'C',
+      'Seguimos em paz',
+      '',
+      '( G  D )',
+      '',
+      'Sem medo',
+      '[Final]',
+      'G',
+      '',
+      'Amém',
+    ];
+    const items = rows.flatMap((text, index) => (text ? [word(text, 30, 50 + index * 16)] : []));
+    const song = songFromPdfText(['Canção', 'Equipe', 'Tom: G', ...pdfPageLines(items, 595)].join('\n'));
+    expect(song.content).toBe(
+      '[Refrão]\n[G]Nossa luz\n[D]nos guia\n\n[C]Seguimos em paz\n\n( [G]  [D] )\n\nSem medo\n[Final]\n[G]\n\nAmém',
+    );
+  });
+  it('uma barra invertida perdida não vira letra dos acordes anteriores', () => {
+    const song = songFromPdfText('Canção\nEquipe\nTom: C\n[Solo] C G\n       Dm F\nParte 1 de 1\n\\\n[Final]\nC\nAmém');
+    expect(song.content).toBe('[Solo] [C] [G]\n       [Dm] [F]\n[Final]\n[C]Amém');
+  });
   it('remove rodapé e cabeçalho de impressão sem substituir artista por navegação', () => {
     const song = songFromPdfText(
       '08/10/2026, 15:45  Canção - Equipe - Cifra Club\nMenu principal\nCanção\nEquipe\nTom: C\nC G\nUma chama\nhttps://www.cifraclub.com.br/equipe/cancao/  1/2',
