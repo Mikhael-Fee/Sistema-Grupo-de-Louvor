@@ -669,6 +669,11 @@ export function SongEditor({
                       acordes sem capotraste: {sourceKey(preview.originalKey) || 'a confirmar'}. O capotraste não será aplicado novamente.
                     </p>
                   )}
+                  {preview.keyWarning && (
+                    <p className="songs-import-hint" role="status">
+                      {preview.keyWarning}
+                    </p>
+                  )}
                   {preview.keyEstimate && (
                     <div className="songs-import-hint" role="status">
                       <p>

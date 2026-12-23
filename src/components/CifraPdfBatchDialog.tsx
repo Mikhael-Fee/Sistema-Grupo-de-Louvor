@@ -515,16 +515,19 @@ export default function CifraPdfBatchDialog({ onClose, onSaved }: { onClose: () 
                             escritos, retirando o efeito do capotraste.
                           </p>
                         )}
-                        {entry.estimated && (
+                        {(entry.estimated || entry.source.keyWarning) && (
                           <div className="cifra-pdf-batch-key-estimate">
-                            <p>
-                              Tom provável: {keyEstimate?.key}
-                              {keyEstimate?.mode === 'minor' ? ' menor' : ' maior'}
-                              {keyEstimate?.borrowedChords?.length
-                                ? `. Possíveis empréstimos: ${keyEstimate.borrowedChords.join(', ')}.`
-                                : '.'}{' '}
-                              Confira antes de salvar.
-                            </p>
+                            {entry.source.keyWarning && <p>{entry.source.keyWarning}</p>}
+                            {entry.estimated && (
+                              <p>
+                                Tom provável: {keyEstimate?.key}
+                                {keyEstimate?.mode === 'minor' ? ' menor' : ' maior'}
+                                {keyEstimate?.borrowedChords?.length
+                                  ? `. Possíveis empréstimos: ${keyEstimate.borrowedChords.join(', ')}.`
+                                  : '.'}{' '}
+                                Confira antes de salvar.
+                              </p>
+                            )}
                             {entry.requiresKeyConfirmation && (
                               <label>
                                 <input

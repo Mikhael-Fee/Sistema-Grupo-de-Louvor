@@ -26,6 +26,8 @@ export interface SongSearchResult {
   capo?: number;
   keyUnknownReason?: string;
   keyEstimate?: SongKeyEstimate;
+  /** The start of the song points to another key, or the song changes key later. */
+  keyWarning?: string;
   album?: string;
 }
 
