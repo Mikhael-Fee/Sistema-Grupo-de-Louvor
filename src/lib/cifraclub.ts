@@ -93,7 +93,7 @@ function tabCaption(label: string): { section?: string } | null {
     .trim()
     .toLowerCase();
   const match =
-    /^(?:tab|tablatura|tablature)\s*(?:(?:da|do|de)\s+)?(?:(intro|introducao|solo|riff|ponte|final|instrumental)(?:\s+\d+)?)?$/.exec(
+    /^(?:tab|tablatura|tablature)\s*(?:(?:da|do|de)\s+)?(?:(intro|introducao|solo|riff|ponte|final|instrumental)(?:\s+\d+)?(?:\s+(?:(?:da|do|de)\s+)?(?:intro|introducao|ponte|final)(?:\s+\d+)?)?)?$/.exec(
       plain,
     ) || /^(intro|introducao|solo|riff|ponte|final|instrumental)(?:\s+\d+)?\s+(?:tab|tablatura|tablature)$/.exec(plain);
   if (!match) return null;
@@ -256,6 +256,8 @@ function expandTabs(line: string): string {
 interface ChordRow {
   chords: { position: number; end: number; chord: string }[];
   standalone: boolean;
+  /** Playing hints written after the chords: "D   (Riff 1)", "G/B  Passagem". */
+  notes: string[];
 }
 
 // Plain-text sources often name an instrumental row without brackets: "Intro: F G Am" or "Solo F G".
@@ -268,6 +270,9 @@ const ROW_LABEL = new RegExp(
 );
 // Harmless notation between chords, kept verbatim: "F - G", "C % G", "F → G", "N.C.".
 const ROW_NOTATION = /^(?:[|:()]+|\(?\d+x\)?|\(?x\d+\)?|[-–—%→>~*.…/\\]+|n\.?c\.?)$/i;
+// Playing hints. Only known words: "E (Ele é Deus)" is a lyric, not a chord row.
+const ROW_NOTE =
+  /\((?:frase|riff|solo|lick|dedilhado|arpejo|base|batida|pausa|intro|teclado|piano|viol[aã]o|guitarra|baixo|bateria)(?:\s*\d{1,2})?\)|\bpassagem\s*$/gi;
 
 function readChordRow(line: string): ChordRow | null {
   let remainder = line;
@@ -280,16 +285,29 @@ function readChordRow(line: string): ChordRow | null {
     standalone = true;
   }
   const chords: ChordRow['chords'] = [];
+  const notes: string[] = [];
+  // "(Frase)  G  D" and "( G  D )" are instrumental rows; "D   (Riff 1)" and "C ( Bm  E )" can sit over a lyric.
+  if (/^\s*\(/.test(remainder)) standalone = true;
+  remainder = remainder.replace(ROW_NOTE, note => {
+    notes.push(note.trim());
+    return ' '.repeat(note.length);
+  });
   for (const token of remainder.matchAll(/\S+/g)) {
-    const chord = normalizedChord(token[0]);
+    // "( D  A  E)" or "G  (Bm)": the parenthesis touching the chord is not part of it.
+    const name = normalizedChord(token[0])
+      ? token[0]
+      : token[0].replace(/^\((?=[A-G])/, '').replace(/^([^()]*(?:\([^()]*\)[^()]*)*)\)$/, '$1');
+    const chord = normalizedChord(name);
     if (chord) {
-      const position = offset + token.index!;
-      chords.push({ position, end: position + token[0].length, chord });
+      const position = offset + token.index! + token[0].indexOf(name);
+      chords.push({ position, end: position + name.length, chord });
+    } else if (/^(?:[()]|\.)$/.test(token[0])) {
+      // Loose parentheses around passing chords, or a stray dot, do not detach the row from its lyric.
     } else if (ROW_NOTATION.test(token[0])) {
       standalone = true;
     } else return null;
   }
-  return chords.length ? { chords, standalone } : null;
+  return chords.length ? { chords, standalone, notes } : null;
 }
 
 function standaloneChordLine(line: string, row: ChordRow): string {
@@ -408,12 +426,14 @@ export function parseCifraClubText(value: string): ParsedCifraClubText {
     const canAlign =
       row &&
       !row.standalone &&
-      next?.trim() &&
+      next &&
+      /[\p{L}\p{N}]/u.test(next) &&
       !detectedKey(next) &&
       !readChordRow(next) &&
       !/^\s*\[[^\]]+\]\s*$/.test(next) &&
       !containsMarker(next);
     if (row && canAlign) {
+      if (row.notes.length) output.push(row.notes.join(' '));
       output.push(alignChords(next, row));
       index++;
     } else if (row) output.push(standaloneChordLine(line, row));

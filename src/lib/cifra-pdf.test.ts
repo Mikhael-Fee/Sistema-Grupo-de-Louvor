@@ -44,6 +44,59 @@ describe('PDF de cifra', () => {
       artist: 'Equipe da fonte',
     });
   });
+  it('junta o nome da música quebrado em duas linhas sem trocar com o artista', () => {
+    const song = songFromPdfText(
+      'Canção de teste (Um Nome\nBem Comprido)\nEquipe da fonte\nComposição de: Pessoa\nTom: C\n[Intro] C F2\nC G\nNossa luz nos guia',
+      'Equipe da fonte - Canção de teste (Um Nome Bem Comprido) - Cifra Club',
+    );
+    expect(song).toMatchObject({ title: 'Canção de teste (Um Nome Bem Comprido)', artist: 'Equipe da fonte' });
+    expect(song.content).toMatch(/^\[Intro\]/);
+  });
+  it('descarta créditos quebrados em mais de uma linha', () => {
+    const song = songFromPdfText(
+      'Canção de teste\nEquipe da fonte\nComposição de: Uma Pessoa / Outra Pessoa /\nNome-Final\nTom: G\n[Intro] G D\nG D\nNossa luz nos guia',
+      'Equipe da fonte - Canção de teste - Cifra Club',
+    );
+    expect(song).toMatchObject({ title: 'Canção de teste', artist: 'Equipe da fonte', originalKey: 'G' });
+    expect(song.content).not.toMatch(/Pessoa|Nome-Final/);
+    expect(song.content).toContain('[Intro] [G] [D]');
+  });
+  it('descarta desenhos de acordes "Parte 1 de 2" sem perder a cifra da letra', () => {
+    const song = songFromPdfText(
+      'Canção\nEquipe\nTom: G\n[Intro] G D\n[Tab - Intro]\nParte 1 de 2\n   G\nParte 2 de 2\n  D\n[Refrão]\nParte 1 de 1\n  C   D\nG D\nNossa luz nos guia\nParte 1 de 1\nC\nSeguimos em paz',
+    );
+    expect(song.content).not.toMatch(/Par|Tab|\bde\b/);
+    expect(song.content).toMatch(/\[Refrão\]\n\[G\]No\[D\]ssa luz nos guia\n\[C\]Seguimos em paz$/);
+  });
+  it('mantém a linha em branco entre estrofes e o par de acorde e letra', () => {
+    const rows = [
+      '[Refrão]',
+      'G',
+      'Nossa luz',
+      'D',
+      'nos guia',
+      '',
+      'C',
+      'Seguimos em paz',
+      '',
+      '( G  D )',
+      '',
+      'Sem medo',
+      '[Final]',
+      'G',
+      '',
+      'Amém',
+    ];
+    const items = rows.flatMap((text, index) => (text ? [word(text, 30, 50 + index * 16)] : []));
+    const song = songFromPdfText(['Canção', 'Equipe', 'Tom: G', ...pdfPageLines(items, 595)].join('\n'));
+    expect(song.content).toBe(
+      '[Refrão]\n[G]Nossa luz\n[D]nos guia\n\n[C]Seguimos em paz\n\n( [G]  [D] )\n\nSem medo\n[Final]\n[G]\n\nAmém',
+    );
+  });
+  it('uma barra invertida perdida não vira letra dos acordes anteriores', () => {
+    const song = songFromPdfText('Canção\nEquipe\nTom: C\n[Solo] C G\n       Dm F\nParte 1 de 1\n\\\n[Final]\nC\nAmém');
+    expect(song.content).toBe('[Solo] [C] [G]\n       [Dm] [F]\n[Final]\n[C]Amém');
+  });
   it('remove rodapé e cabeçalho de impressão sem substituir artista por navegação', () => {
     const song = songFromPdfText(
       '08/10/2026, 15:45  Canção - Equipe - Cifra Club\nMenu principal\nCanção\nEquipe\nTom: C\nC G\nUma chama\nhttps://www.cifraclub.com.br/equipe/cancao/  1/2',

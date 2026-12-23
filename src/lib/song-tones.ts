@@ -1,7 +1,7 @@
 import { cleanChordSheet } from './cifraclub';
 import { chordSegments, KEYS, transposeContent } from './music';
 import { relativeMajor, sourceKey, type SongSearchResult } from './song-search';
-import { estimateOpeningKey, estimateSongKey } from './key-estimate';
+import { chordsOutsideKey, estimateOpeningKey, estimateSongKey } from './key-estimate';
 import type { Song } from '../types';
 
 export function hasWrittenChords(content: string): boolean {
@@ -30,8 +30,9 @@ export function resolveSourceTonality(input: SongSearchResult): SourceTonality {
   const chords = input.kind === 'chords' && hasWrittenChords(cleaned);
   const opening = chords ? estimateOpeningKey(cleaned) : null;
   // The informed key stays selected, but a sheet written in another key would transpose wrongly.
+  // Opening chords that also belong to the informed key do not contradict it.
   const mismatch = (key: string) =>
-    opening && opening.key !== key
+    opening && opening.key !== key && chordsOutsideKey(opening.chords, key).length
       ? `A fonte informa ${key}, mas os acordes do início parecem estar em ${opening.key}. Confira o tom antes de salvar.`
       : undefined;
   if (written && !conflict)

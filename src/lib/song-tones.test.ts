@@ -167,6 +167,11 @@ describe('tom do início em músicas que mudam de tom', () => {
     expect(resolved).toMatchObject({ writtenKey: 'A', requiresKeyConfirmation: true });
     expect(resolved.source.keyWarning).toContain('parecem estar em G');
   });
+  it('não avisa quando os acordes do início também cabem no tom informado', () => {
+    const resolved = resolveSourceTonality(source({ originalKey: 'C', content: verse(['C', 'G', 'Am'], 6) }));
+    expect(resolved).toMatchObject({ writtenKey: 'C', requiresKeyConfirmation: false });
+    expect(resolved.source.keyWarning).toBeUndefined();
+  });
   it('não avisa por acordes fora do campo, tom menor relativo ou capotraste', () => {
     const quiet = (value: Partial<SongSearchResult>) =>
       expect(resolveSourceTonality(source(value))).toMatchObject({ requiresKeyConfirmation: false, source: { keyWarning: undefined } });

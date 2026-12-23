@@ -4,7 +4,7 @@ import { MAX_BATCH_TOTAL_BYTES, pdfSongIdentity, validatePdfBatchSelection } fro
 describe('seleção de vários PDFs', () => {
   it('limita arquivos ao acrescentar a uma revisão existente', () => {
     expect(validatePdfBatchSelection([{ size: 1 }], 19)).toBeNull();
-    expect(validatePdfBatchSelection([{ size: 1 }, { size: 1 }], 19)).toContain('20 PDFs');
+    expect(validatePdfBatchSelection([{ size: 1 }, { size: 1 }], 99)).toContain('100 PDFs');
   });
   it('limita o total antes de abrir arquivos, contando leituras anteriores', () => {
     expect(validatePdfBatchSelection([{ size: 5 }], 1, MAX_BATCH_TOTAL_BYTES - 5)).toBeNull();
