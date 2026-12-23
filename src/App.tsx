@@ -25,6 +25,8 @@ import PasswordPage from './pages/PasswordPage';
 import { ChangePasswordForm } from './components/PasswordCard';
 import HomePage from './pages/HomePage';
 import { FormError } from './components/ui';
+import AppErrorBoundary from './components/AppErrorBoundary';
+import { waitingDecision } from './lib/suggestions';
 import Brand from './components/Brand';
 import ProfileAvatar from './components/ProfileAvatar';
 import { getProfilePhoto } from './lib/avatars';
@@ -71,10 +73,21 @@ function savedLabel(iso: string) {
   return `${date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
 }
 function Shell() {
-  const { profile, signOut, error, offlineSavedAt, weakSignal } = useMinistry();
+  const { data, profile, signOut, error, offlineSavedAt, weakSignal, canPlan, pendingAccounts } = useMinistry();
+  const waiting = canPlan ? waitingDecision(data.suggestions) : 0;
+  // Everyone filters by tag in the library; only admins manage the tags themselves.
+  const visibleLinks = links.filter(link => link.path !== '/etiquetas' || profile?.role === 'admin');
   const { pathname } = useLocation();
   const section = sectionLabel(pathname);
   const [menu, setMenu] = useState(false);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(false);
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [menu]);
   const [actionError, setActionError] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
   // Connectivity is advisory; shared data requires an online connection.
@@ -102,7 +115,7 @@ function Shell() {
         </Link>
         <p className="nav-caption">SEU MINISTÉRIO</p>
         <nav aria-label="Navegação principal">
-          {links.map(({ path, label, icon: Icon }) => (
+          {visibleLinks.map(({ path, label, icon: Icon }) => (
             <NavLink
               key={path}
               to={path}
@@ -112,6 +125,11 @@ function Shell() {
             >
               <Icon size={20} />
               <span>{label}</span>
+              {path === '/sugestoes' && waiting > 0 && (
+                <span className="nav-count" aria-label={`${waiting} esperando decisão`}>
+                  {waiting}
+                </span>
+              )}
             </NavLink>
           ))}
           {profile?.role === 'admin' && (
@@ -122,6 +140,11 @@ function Shell() {
             >
               <Settings2 size={20} />
               <span>Administração</span>
+              {pendingAccounts > 0 && (
+                <span className="nav-count" aria-label={`${pendingAccounts} aguardando aprovação`}>
+                  {pendingAccounts}
+                </span>
+              )}
             </NavLink>
           )}
           <NavLink to="/perfil" onClick={() => setMenu(false)} className={({ isActive }) => `nav-item ${isActive ? 'nav-active' : ''}`}>
@@ -183,7 +206,9 @@ function Shell() {
         )}
         <main className="content">
           <FormError error={actionError || error} />
-          <Outlet />
+          <AppErrorBoundary screen={pathname}>
+            <Outlet />
+          </AppErrorBoundary>
         </main>
         <footer className="app-footer">
           Feito para servir, juntos.<span>Candeia</span>
@@ -196,8 +221,18 @@ function Shell() {
             <span>{label === 'Biblioteca' ? 'Músicas' : label}</span>
           </NavLink>
         ))}
-        <button onClick={() => setMenu(!menu)} aria-label="Mais opções">
-          <Menu size={21} />
+        <button
+          onClick={() => setMenu(!menu)}
+          aria-label={waiting + pendingAccounts ? `Mais opções, ${waiting + pendingAccounts} esperando você` : 'Mais opções'}
+        >
+          <span className="bottom-nav-icon">
+            <Menu size={21} />
+            {waiting + pendingAccounts > 0 && (
+              <span className="nav-count" aria-hidden="true">
+                {waiting + pendingAccounts}
+              </span>
+            )}
+          </span>
           <span>Mais</span>
         </button>
       </nav>

@@ -185,3 +185,16 @@ legend.service-step{padding:0}
 .service-form .service-editor-assignments>li+li{border-top:1px solid var(--border)}
 .service-form .service-editor-assignments strong{font-size:13px;font-weight:600}
 .service-form .service-editor-assignments .icon-button{width:30px;height:30px}
+
+.service-song-filters { margin: 12px 0 4px; }
+.service-song-filters .chip { min-height: 40px; }
+.service-tag-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.services-more { justify-self: center; align-self: center; min-height: 44px; }
+
+.service-form-discard { margin: 0; align-self: center; font-size: 13px; font-weight: 650; }
+.culto-undo { position: fixed; z-index: 40; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 32px); padding: 8px 8px 8px 16px; border: 1px solid #ffffff38; border-radius: 12px; background: #1d2733; color: #fff; font-size: 14px; box-shadow: 0 8px 24px #0004; }
+.culto-undo button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: #ffc46b; font-weight: 700; cursor: pointer; }
+
+/* Presence summary: green only when everybody confirmed. */
+.culto-presence-pill.is-none { background: var(--surface-soft); color: var(--muted); }
+.culto-presence-pill.is-partial { background: var(--c-fff3e5ff); color: var(--c-a34712ff); }

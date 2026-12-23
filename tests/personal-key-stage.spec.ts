@@ -22,7 +22,7 @@ test('tom pessoal e capotraste ficam só no aparelho e não mudam o tom da igrej
   await page.getByRole('button', { name: 'Diminuir um semitom' }).click();
   await page.getByRole('button', { name: 'Diminuir um semitom' }).click();
   await expect(page.getByText('Só você vê em G. O tom da igreja continua A.')).toBeVisible();
-  await page.getByRole('button', { name: 'Guardar G como meu tom' }).click();
+  await page.getByRole('button', { name: 'Ler sempre em G neste aparelho' }).click();
   await expect(page.getByText(/Seu tom para esta música é G/)).toBeVisible();
 
   await page.reload();

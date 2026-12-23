@@ -1,12 +1,25 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Cake, CalendarDays, Clock3, HardDriveDownload, Music2, Users, Plus, Check } from 'lucide-react';
+import {
+  ArrowRight,
+  Cake,
+  CalendarDays,
+  Clock3,
+  HardDriveDownload,
+  Lightbulb,
+  Music2,
+  Users,
+  UserRoundPlus,
+  Plus,
+  Check,
+} from 'lucide-react';
 import { useMinistry } from '../context/MinistryContext';
 import { EmptyState, PageHeader } from '../components/ui';
 import ProfileAvatar from '../components/ProfileAvatar';
 import { getPersonPhoto } from '../lib/avatars';
 import PresenceButtons, { StatusBadge } from '../components/PresenceButtons';
 import { upcomingBirthdays } from '../lib/member-profile';
-import { unavailableOn } from '../lib/presence';
+import { unavailableOn, willNotServe } from '../lib/presence';
+import { waitingDecision } from '../lib/suggestions';
 import type { Person } from '../types';
 import '../components/member-profile.css';
 import './home.css';
@@ -67,13 +80,14 @@ function sentenceCase(text: string) {
   return text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1);
 }
 export default function HomePage() {
-  const { data, profile, canPlan, presenceEnabled, offlineReadyAt, offlineSavedAt } = useMinistry();
+  const { data, profile, canPlan, presenceEnabled, offlineReadyAt, offlineSavedAt, pendingAccounts } = useMinistry();
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   }).format(new Date());
+  const waiting = canPlan ? waitingDecision(data.suggestions) : 0;
   const upcoming = [...data.services]
     .filter(s => s.date >= today)
     .sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`));
@@ -99,6 +113,30 @@ export default function HomePage() {
           ) : undefined
         }
       />
+      {pendingAccounts > 0 && (
+        <Link to="/administracao" className="home-waiting">
+          <UserRoundPlus size={18} aria-hidden="true" />
+          <span>
+            <strong>
+              {pendingAccounts} {pendingAccounts === 1 ? 'pessoa' : 'pessoas'}
+            </strong>{' '}
+            aguardando aprovação para entrar
+          </span>
+          <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      )}
+      {waiting > 0 && (
+        <Link to="/sugestoes" className="home-waiting">
+          <Lightbulb size={18} aria-hidden="true" />
+          <span>
+            <strong>
+              {waiting} {waiting === 1 ? 'sugestão de louvor' : 'sugestões de louvor'}
+            </strong>{' '}
+            esperando sua decisão
+          </span>
+          <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      )}
       {birthdayToday && <BirthdaysCard people={data.people} today={today} myPersonId={profile?.personId} className="home-birthdays-top" />}
       {next ? (
         <>
@@ -215,6 +253,9 @@ export default function HomePage() {
                           </strong>
                           <span>{a.function}</span>
                         </div>
+                        {presenceEnabled && willNotServe(data, a, next.date) && (
+                          <StatusBadge assignment={a} unavailableNote={unavailableOn(data, a.personId, next.date)?.note} />
+                        )}
                       </div>
                     );
                   })}

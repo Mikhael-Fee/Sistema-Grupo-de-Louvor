@@ -35,6 +35,16 @@ export function presenceSummary(
   return { confirmed: count('confirmed'), declined: count('declined'), pending: count('pending') };
 }
 
+/**
+ * True when the person said they will not serve: declined, or marked the date as
+ * unavailable without answering. They stay on the scale until a leader replaces them,
+ * but must not be announced or counted as serving.
+ */
+export function willNotServe(data: Pick<MinistryData, 'unavailability'>, assignment: Assignment, serviceDate: string): boolean {
+  if (assignment.status === 'declined') return true;
+  return assignment.status === 'pending' && Boolean(unavailableOn(data, assignment.personId, serviceDate));
+}
+
 /** Upcoming unavailable dates of one person, soonest first. */
 export function upcomingUnavailability(data: Pick<MinistryData, 'unavailability'>, personId: string, today: string): Unavailability[] {
   return (data.unavailability ?? [])

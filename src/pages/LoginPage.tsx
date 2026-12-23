@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, ShieldCheck, CalendarDays, Guitar, LoaderCircle } from 'lucide-react';
 import { useMinistry } from '../context/MinistryContext';
-import { supabase } from '../lib/backend';
+import { authError, supabase } from '../lib/backend';
 import { FormError } from '../components/ui';
 import Brand from '../components/Brand';
 
@@ -22,25 +22,25 @@ export default function LoginPage() {
     setMessage('');
     try {
       if (tab === 'signup') {
-        const { error: authError } = await supabase.auth.signUp({
+        const { error: failure } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: { data: { name: name.trim() }, emailRedirectTo: window.location.origin },
         });
-        if (authError) throw authError;
+        if (failure) throw failure;
         setMessage('Cadastro enviado. Confirme seu e-mail e aguarde a aprovação de um administrador.');
       } else if (tab === 'reset') {
-        const { error: authError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        const { error: failure } = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo: `${window.location.origin}/redefinir-senha`,
         });
-        if (authError) throw authError;
+        if (failure) throw failure;
         setMessage('Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.');
       } else {
-        const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (authError) throw authError;
+        const { error: failure } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        if (failure) throw failure;
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Não foi possível entrar.');
+      setError(authError(e));
     } finally {
       setBusy(false);
     }
@@ -141,7 +141,15 @@ export default function LoginPage() {
                   {tab === 'signup' ? 'Criar minha conta' : tab === 'reset' ? 'Enviar link de recuperação' : 'Entrar no ministério'}
                 </button>
                 {tab === 'login' && (
-                  <button type="button" className="text-button" onClick={() => setTab('reset')}>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setTab('reset');
+                      setError('');
+                      setMessage('');
+                    }}
+                  >
                     Esqueci minha senha
                   </button>
                 )}

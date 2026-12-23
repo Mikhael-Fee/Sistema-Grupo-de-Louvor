@@ -16,7 +16,7 @@
 /* Instrumental chords need their own separation; sung segments retain their exact alignment. */
 .song-segment-instrumental{flex:0 0 auto;padding-inline-end:max(8px,.65em)}
 .song-sheet{color:var(--text,var(--c-171717ff))}
-.song-chord{color:var(--flame,var(--c-ad4d0dff))}
+.song-chord{color:var(--flame,var(--c-ad4d0dff));font-size:.92em}
 .song-reader-controls{flex-wrap:wrap}
 .song-key-control .icon-button,.song-font-control .icon-button,.song-reading-button{width:44px;height:44px;min-width:44px;min-height:44px;touch-action:manipulation}
 .song-key-control select{min-width:44px;min-height:44px;font-size:16px}
@@ -108,8 +108,9 @@
   .song-setlist-count strong{font-size:14px}
 }
 @media(min-width:1280px){
-  .song-page:not(.song-reading){grid-template-areas:"back back" "nav nav" "head head" "meta meta" "reader aside" "save aside"}
+  .song-page:not(.song-reading){grid-template-areas:"back back" "nav nav" "head head" "meta meta" "reader aside" "save aside" "history history"}
   .song-page:not(.song-reading)>.song-setlist-nav{grid-area:nav}
+  .song-page:not(.song-reading)>.song-history-anchor{grid-area:history}
 }
 .songs-name small.songs-pending{display:inline-block;margin-top:6px;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:650;background:var(--c-fff3e5ff);color:var(--c-a34712ff)}
 /* Package 2 of the design review: compact library rows on the phone, a cleaner song page with grouped actions,
@@ -229,3 +230,24 @@
   .song-reader-footer-actions{width:100%}
   .song-reader-footer-actions .button{flex:1 1 auto}
 }
+
+.song-singers ul { margin: 0; padding: 0; list-style: none; }
+.song-singers li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 14px; }
+.song-singers li + li { border-top: 1px solid var(--border); }
+.song-singers li .key-badge { min-width: 44px; min-height: 44px; border: 0; cursor: pointer; }
+.song-singers-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.song-singers-mine .button { min-height: 44px; }
+.song-singers-mine small { flex-basis: 100%; font-size: 12px; }
+
+.song-key-choice { display: flex; gap: 6px; margin: 12px 16px 0; }
+.song-key-choice button { flex: 1; max-width: 200px; min-height: 44px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+.song-key-choice button strong { margin-left: 4px; font-size: 15px; }
+.song-key-choice button[aria-pressed="true"] { border-color: currentColor; background: var(--green-light); color: var(--navy); }
+body .song-back { min-height: 44px; }
+
+/* Text of the song page and library tags in the current palette, with enough contrast. */
+.songs-tag, .song-note-card p, .song-reading .song-reader-context { color: var(--muted); }
+.song-meta strong, .song-reader-context strong { color: var(--navy); background: var(--green-light); }
+/* Stage mode: the control bar stays on the bottom edge even in a short song. */
+.song-reading .song-reader { display: flex; flex-direction: column; min-height: 100%; }
+.song-reading .song-sheet { flex: 1 0 auto; }

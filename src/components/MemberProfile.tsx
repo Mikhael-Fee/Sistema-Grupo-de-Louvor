@@ -356,7 +356,7 @@ export function RehearsalCard({ personId, today }: { personId: string; today: st
       <ul className="member-list">
         {songs.map(item => (
           <li key={item.song.id}>
-            <Link to={`/musicas/${item.song.id}`} className="member-row">
+            <Link to={`/musicas/${item.song.id}?service=${item.serviceId}&item=${item.itemId}`} className="member-row">
               <span className="member-row-text">
                 <strong>{item.song.title}</strong>
                 <small>

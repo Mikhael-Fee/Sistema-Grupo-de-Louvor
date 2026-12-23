@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarDays, ChartNoAxesCombined, Music2, Tags, Users } from 'lucide-react';
 import { EmptyState, FormError, PageHeader } from '../components/ui';
@@ -132,17 +132,30 @@ function EvolutionChart({ points, metric, grouping }: { points: AnalyticsTimelin
   const titleId = useId();
   const descriptionId = useId();
   const maximum = Math.max(1, ...points.map(point => point[metric]));
-  const width = 720;
+  // Drawn at the real width, so the labels keep their size on a phone.
+  const figure = useRef<HTMLElement>(null);
+  const [width, setWidth] = useState(720);
+  const hasPoints = points.length > 0;
+  useEffect(() => {
+    const element = figure.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const next = Math.round(entry.contentRect.width);
+      if (next > 0) setWidth(next);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasPoints]);
   const height = 250;
   const left = 34;
   const top = 16;
   const graphHeight = 185;
   const graphWidth = width - left - 18;
   const step = points.length ? graphWidth / points.length : graphWidth;
-  const labelStep = Math.max(1, Math.ceil(points.length / 6));
+  const labelStep = Math.max(1, Math.ceil(points.length / Math.max(2, Math.min(6, Math.floor(width / 85)))));
   if (!points.length) return <p className="analytics-empty">Nenhum culto neste período para montar o gráfico.</p>;
   return (
-    <figure className="analytics-evolution">
+    <figure className="analytics-evolution" ref={figure}>
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-labelledby={`${titleId} ${descriptionId}`}>
         <title id={titleId}>{metricLabels[metric]} ao longo do tempo</title>
         <desc id={descriptionId}>
@@ -413,14 +426,39 @@ export default function AnalyticsPage() {
                         <Music2 size={18} /> Músicas cadastradas
                       </dt>
                       <dd>{number(report.inventory.songs)}</dd>
-                      <small>{number(report.inventory.unusedSongs)} sem uso no período selecionado</small>
+                      {report.idle.songs.length > 0 ? (
+                        <details className="analytics-idle">
+                          <summary>{number(report.inventory.unusedSongs)} sem uso no período selecionado</summary>
+                          <ul>
+                            {report.idle.songs.map(song => (
+                              <li key={song.id}>
+                                <Link to={`/musicas/${song.id}`}>{song.label}</Link>
+                                {song.artist && <span>{song.artist}</span>}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : (
+                        <small>Todas usadas no período selecionado</small>
+                      )}
                     </div>
                     <div>
                       <dt>
                         <Users size={18} /> Pessoas cadastradas
                       </dt>
                       <dd>{number(report.inventory.people)}</dd>
-                      <small>{number(report.inventory.unscheduledPeople)} sem escala no período selecionado</small>
+                      {report.idle.people.length > 0 ? (
+                        <details className="analytics-idle">
+                          <summary>{number(report.inventory.unscheduledPeople)} sem escala no período selecionado</summary>
+                          <ul>
+                            {report.idle.people.map(person => (
+                              <li key={person.id}>{person.label}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : (
+                        <small>Todas escaladas no período selecionado</small>
+                      )}
                     </div>
                     <div>
                       <dt>

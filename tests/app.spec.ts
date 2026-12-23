@@ -311,6 +311,7 @@ test('preserva rascunho de novo culto ao fechar e navegar, e Cancelar descarta',
   await page.getByRole('button', { name: 'Novo culto', exact: true }).click();
   await expect(page.getByRole('dialog').getByLabel('Observações')).toHaveValue('Culto ainda em preparação');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Descartar', exact: true }).click();
   await page.getByRole('button', { name: 'Novo culto', exact: true }).click();
   dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Horário', { exact: true })).toHaveValue('19:00');
@@ -546,6 +547,7 @@ test('preserva funções múltiplas e rascunho no editor único de equipe, e per
   await page.getByRole('button', { name: 'Editar equipe', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Limpar seleção', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Salvar equipe', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Salvar sem ninguém', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(assignments).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Selecionar equipe', exact: true })).toBeVisible();

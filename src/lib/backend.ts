@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { AccountInfo, MinistryData, Person, Profile, Service, Song, SongSuggestion, Tag } from '../types';
+import type { AccountInfo, AssignmentStatus, MinistryData, Person, Profile, Service, Song, SongSuggestion, Tag } from '../types';
+import { isConnectionFailure } from './offline-snapshot';
 import { settledStatus } from './presence';
 import { ministryToday } from './service-calendar';
 
@@ -150,6 +151,69 @@ function suggestionFromRow(row: Record<string, unknown>): SongSuggestion {
   };
 }
 
+const PAGE_ROWS = 1000;
+type PagedResult = { data: unknown; error: { message: string; code?: string } | null; count: number | null };
+/**
+ * Supabase silently cuts a query at its row limit (1000 by default). A service shown with
+ * missing people or songs would lose them for good on the next save, so read every page
+ * and refuse an incomplete list. `query` must have a unique order, or pages could overlap.
+ */
+export async function readAllRows<T>(query: (from: number, to: number) => PromiseLike<PagedResult>): Promise<{
+  data: T[];
+  error: { message: string; code?: string } | null;
+}> {
+  const rows: T[] = [];
+  for (;;) {
+    const page = await query(rows.length, rows.length + PAGE_ROWS - 1);
+    if (page.error) return { data: [], error: page.error };
+    const received = Array.isArray(page.data) ? (page.data as T[]) : [];
+    rows.push(...received);
+    if (page.count === null ? received.length < PAGE_ROWS : rows.length >= page.count) return { data: rows, error: null };
+    if (!received.length)
+      return { data: [], error: { message: 'A lista chegou incompleta do servidor. Tente atualizar a página antes de editar.' } };
+  }
+}
+
+function groupBy<T>(rows: T[], key: (row: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = key(row);
+    const group = groups.get(id);
+    if (group) group.push(row);
+    else groups.set(id, [row]);
+  }
+  return groups;
+}
+
+// Rows arrive untyped: the client has no generated database types.
+type Row = Record<string, any>;
+
+function serviceFromRows(row: Row, team: Row[], songs: Row[], today: string): Service {
+  return {
+    id: row.id,
+    date: row.date,
+    time: row.time.slice(0, 5),
+    type: row.type,
+    notes: row.notes,
+    isEvent: row.is_event === true,
+    assignments: team.map(link => ({
+      id: link.id,
+      personId: link.person_id,
+      function: link.function,
+      ...(typeof link.status === 'string'
+        ? { status: settledStatus(link.status as AssignmentStatus, row.date, today), statusNote: link.status_note || '' }
+        : {}),
+    })),
+    repertoire: songs.map(link => ({
+      id: link.id,
+      songId: link.song_id,
+      key: link.key,
+      notes: link.notes,
+      youtubeUrl: link.youtube_url || '',
+    })),
+  };
+}
+
 async function loadParts(db: SupabaseClient, parts: DataPart[]): Promise<Partial<MinistryData>> {
   const want = new Set(parts);
   const loaders: Record<DataPart, () => Promise<Partial<MinistryData>>> = {
@@ -187,13 +251,16 @@ async function loadParts(db: SupabaseClient, parts: DataPart[]): Promise<Partial
     },
     async songs() {
       const [songs, songTags] = await Promise.all([
-        db.from('songs').select('*').order('title'),
-        db.from('song_tags').select('song_id, tag_id'),
+        readAllRows<Row>((from, to) => db.from('songs').select('*', { count: 'exact' }).order('title').order('id').range(from, to)),
+        readAllRows<Row>((from, to) =>
+          db.from('song_tags').select('song_id, tag_id', { count: 'exact' }).order('song_id').order('tag_id').range(from, to),
+        ),
       ]);
       check(songs.error);
       check(songTags.error);
+      const tagsBySong = groupBy(songTags.data, link => link.song_id);
       return {
-        songs: (songs.data ?? []).map(row => ({
+        songs: songs.data.map(row => ({
           id: row.id,
           title: row.title,
           artist: row.artist,
@@ -202,61 +269,50 @@ async function loadParts(db: SupabaseClient, parts: DataPart[]): Promise<Partial
           content: row.content,
           youtubeUrl: row.youtube_url,
           notes: row.notes,
-          tagIds: (songTags.data ?? []).filter(link => link.song_id === row.id).map(link => link.tag_id),
+          tagIds: (tagsBySong.get(row.id) ?? []).map(link => link.tag_id),
         })),
       };
     },
     async services() {
       const [services, assignments, repertoire] = await Promise.all([
-        db.from('services').select('*').order('date').order('time'),
-        db.from('assignments').select('*').order('position'),
-        db.from('repertoire').select('*').order('position'),
+        readAllRows<Row>((from, to) =>
+          db.from('services').select('*', { count: 'exact' }).order('date').order('time').order('id').range(from, to),
+        ),
+        readAllRows<Row>((from, to) =>
+          db.from('assignments').select('*', { count: 'exact' }).order('position').order('id').range(from, to),
+        ),
+        readAllRows<Row>((from, to) => db.from('repertoire').select('*', { count: 'exact' }).order('position').order('id').range(from, to)),
       ]);
       check(services.error);
       check(assignments.error);
       check(repertoire.error);
+      const teamByService = groupBy(assignments.data, link => link.service_id);
+      const songsByService = groupBy(repertoire.data, link => link.service_id);
       const today = ministryToday();
       return {
-        services: (services.data ?? []).map(row => ({
-          id: row.id,
-          date: row.date,
-          time: row.time.slice(0, 5),
-          type: row.type,
-          notes: row.notes,
-          isEvent: row.is_event === true,
-          assignments: (assignments.data ?? [])
-            .filter(link => link.service_id === row.id)
-            .map(link => ({
-              id: link.id,
-              personId: link.person_id,
-              function: link.function,
-              ...(typeof link.status === 'string'
-                ? { status: settledStatus(link.status, row.date, today), statusNote: link.status_note || '' }
-                : {}),
-            })),
-          repertoire: (repertoire.data ?? [])
-            .filter(link => link.service_id === row.id)
-            .map(link => ({
-              id: link.id,
-              songId: link.song_id,
-              key: link.key,
-              notes: link.notes,
-              youtubeUrl: link.youtube_url || '',
-            })),
-        })),
+        services: services.data.map(row => serviceFromRows(row, teamByService.get(row.id) ?? [], songsByService.get(row.id) ?? [], today)),
       };
     },
     async unavailability() {
-      const result = await db.from('unavailability').select('id, person_id, date, note').order('date');
+      const result = await readAllRows<Row>((from, to) =>
+        db.from('unavailability').select('id, person_id, date, note', { count: 'exact' }).order('date').order('id').range(from, to),
+      );
       if (featureMissing(result.error)) return {};
       check(result.error);
-      return { unavailability: (result.data ?? []).map(row => ({ id: row.id, personId: row.person_id, date: row.date, note: row.note })) };
+      return { unavailability: result.data.map(row => ({ id: row.id, personId: row.person_id, date: row.date, note: row.note })) };
     },
     async songKeys() {
-      const result = await db.from('person_song_keys').select('person_id, song_id, key');
+      const result = await readAllRows<Row>((from, to) =>
+        db
+          .from('person_song_keys')
+          .select('person_id, song_id, key', { count: 'exact' })
+          .order('person_id')
+          .order('song_id')
+          .range(from, to),
+      );
       if (featureMissing(result.error)) return {};
       check(result.error);
-      return { songKeys: (result.data ?? []).map(row => ({ personId: row.person_id, songId: row.song_id, key: row.key })) };
+      return { songKeys: result.data.map(row => ({ personId: row.person_id, songId: row.song_id, key: row.key })) };
     },
     async suggestions() {
       const result = await db.rpc('read_song_suggestions', {}, { get: true });
@@ -375,6 +431,19 @@ export const repository = {
     const { error } = await client().rpc('save_service', { p_service: service });
     check(error);
   },
+  /** One service as it is in the database now, or null when it does not exist. */
+  async readService(id: string): Promise<Service | null> {
+    const [service, team, songs] = await Promise.all([
+      client().from('services').select('*').eq('id', id),
+      client().from('assignments').select('*').eq('service_id', id).order('position').order('id'),
+      client().from('repertoire').select('*').eq('service_id', id).order('position').order('id'),
+    ]);
+    check(service.error);
+    check(team.error);
+    check(songs.error);
+    const row = service.data?.[0];
+    return row ? serviceFromRows(row, team.data ?? [], songs.data ?? [], ministryToday()) : null;
+  },
   async deleteService(id: string): Promise<void> {
     const { error } = await client().from('services').delete().eq('id', id).select('id').single();
     check(error);
@@ -441,6 +510,12 @@ export const repository = {
     check(error);
     return (data as ProfileRow[]).map(profileFromRow);
   },
+  /** How many sign-ups wait for approval (row security lets only admins see them). */
+  async countPendingProfiles(): Promise<number> {
+    const { data, error } = await client().from('profiles').select('id').eq('approved', false);
+    check(error);
+    return (data ?? []).length;
+  },
   async updateProfile(profile: Profile): Promise<void> {
     const { error } = await client().rpc('update_profile', { p_profile: { ...profile, personId: profile.personId ?? null } });
     if (error?.code === '23505')
@@ -490,4 +565,18 @@ export function passwordError(message: string): string {
   if (/pwned|leaked|compromised/i.test(message)) return 'Essa senha aparece em vazamentos conhecidos. Escolha outra.';
   if (/reauthentication|nonce/i.test(message)) return 'Por segurança, saia e entre de novo antes de trocar a senha.';
   return message;
+}
+
+/** Supabase Auth answers in English; say in Portuguese what happened and what to do next. */
+export function authError(cause: unknown): string {
+  const message = cause instanceof Error ? cause.message : String((cause as { message?: string } | null)?.message ?? '');
+  if (isConnectionFailure(cause)) return 'Sem conexão com a internet. Confira o sinal e tente de novo.';
+  if (/invalid login credentials/i.test(message)) return 'E-mail ou senha incorretos. Se esqueceu a senha, toque em "Esqueci minha senha".';
+  if (/email not confirmed/i.test(message))
+    return 'Falta confirmar seu e-mail. Abra o link que enviamos (veja também o spam) ou peça a um administrador para confirmar.';
+  if (/already registered|already been registered/i.test(message)) return 'Este e-mail já tem conta. Use "Entrar" ou recupere a senha.';
+  if (/rate limit|only request this after|too many/i.test(message))
+    return 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
+  if (/invalid.*email|email.*invalid/i.test(message)) return 'Confira o e-mail digitado.';
+  return message ? passwordError(message) : 'Não foi possível entrar.';
 }

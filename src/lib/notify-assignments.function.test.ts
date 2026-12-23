@@ -64,7 +64,13 @@ beforeEach(async () => {
   vi.stubEnv('SUPABASE_URL', 'https://abcdefghijklmnopqrst.supabase.co');
   vi.stubEnv('SUPABASE_ANON_KEY', 'public-test-key');
   vi.stubEnv('VAPID_PUBLIC_KEY', vapid.getPublicKey().toString('base64url'));
-  vi.stubEnv('VAPID_PRIVATE_KEY', vapid.getPrivateKey().toString('base64url'));
+  // Node drops leading zero bytes of the key; real VAPID keys always have 32.
+  vi.stubEnv(
+    'VAPID_PRIVATE_KEY',
+    Buffer.concat([Buffer.alloc(32), vapid.getPrivateKey()])
+      .subarray(-32)
+      .toString('base64url'),
+  );
   vi.stubEnv('VAPID_SUBJECT', 'mailto:lider@example.test');
   vi.stubEnv('RESEND_API_KEY', 're_test');
   vi.stubEnv('BREVO_API_KEY', '');

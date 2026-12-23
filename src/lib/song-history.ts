@@ -1,4 +1,4 @@
-import type { MinistryData } from '../types';
+import type { MinistryData, Service } from '../types';
 
 export interface SongHistoryEntry {
   serviceId: string;
@@ -61,4 +61,25 @@ export function buildSongHistory(data: MinistryData, songId: string, today: stri
     firstDate: played.at(-1)?.date || '',
     keys: [...keyCounts].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count || a.key.localeCompare(b.key)),
   };
+}
+
+/** Date each song was last played before a service, looking only at earlier dates. Songs never played are absent. */
+export function lastPlayedBefore(services: Service[], date: string, excludeServiceId?: string): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const service of services) {
+    if (service.id === excludeServiceId || service.date >= date) continue;
+    for (const item of service.repertoire) if ((result.get(item.songId) ?? '') < service.date) result.set(item.songId, service.date);
+  }
+  return result;
+}
+
+/** "Tocada há 3 semanas", counted from the service being planned. */
+export function playedAgo(last: string | undefined, date: string): string {
+  if (!last) return 'Nunca tocada';
+  const days = Math.round((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${last}T12:00:00Z`)) / 86_400_000);
+  if (!Number.isFinite(days)) return '';
+  const label = (count: number, one: string, many: string) => `Tocada ${count} ${count === 1 ? one : many} antes`;
+  if (days < 7) return label(days, 'dia', 'dias');
+  if (days < 60) return label(Math.floor(days / 7), 'semana', 'semanas');
+  return label(Math.floor(days / 30), 'mês', 'meses');
 }

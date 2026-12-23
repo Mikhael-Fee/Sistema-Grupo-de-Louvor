@@ -11,7 +11,7 @@ self.addEventListener('push', event => {
     self.registration.showNotification(String(data.title || 'Candeia'), {
       body: String(data.body || 'Você tem uma novidade na escala.'),
       icon: '/pwa-192.png',
-      badge: '/pwa-192.png',
+      badge: '/badge-96.png',
       tag: url,
       data: { url },
     }),

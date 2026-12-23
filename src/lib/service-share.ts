@@ -1,3 +1,4 @@
+import { willNotServe } from './presence';
 import { FUNCTIONS, type MinistryData, type Service } from '../types';
 
 function capitalize(text: string) {
@@ -17,8 +18,15 @@ export function functionEmoji(role: string): string {
   return FUNCTION_EMOJI[role] || '🎵';
 }
 
-/** WhatsApp text: bold headings (*texto*), one item per line and an emoji for each function. */
-export function buildServiceShareText(service: Service, data: Pick<MinistryData, 'songs' | 'people'>, link: string): string {
+/**
+ * WhatsApp text: bold headings (*texto*), one item per line and an emoji for each function.
+ * Whoever said they cannot serve is left out; a function left without anyone shows "a definir".
+ */
+export function buildServiceShareText(
+  service: Service,
+  data: Pick<MinistryData, 'songs' | 'people' | 'unavailability'>,
+  link: string,
+): string {
   const date = capitalize(
     new Date(`${service.date}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }),
   );
@@ -50,10 +58,11 @@ export function buildServiceShareText(service: Service, data: Pick<MinistryData,
   if (service.assignments.length) {
     const order = [...FUNCTIONS, ...service.assignments.map(item => item.function).filter(name => !FUNCTIONS.includes(name))];
     for (const role of [...new Set(order)]) {
-      const names = service.assignments
-        .filter(item => item.function === role)
+      const assigned = service.assignments.filter(item => item.function === role);
+      const names = assigned
+        .filter(item => !willNotServe(data, item, service.date))
         .map(item => data.people.find(person => person.id === item.personId)?.name || 'Pessoa indisponível');
-      if (names.length) lines.push(`${functionEmoji(role)} *${role}:* ${names.join(', ')}`);
+      if (assigned.length) lines.push(`${functionEmoji(role)} *${role}:* ${names.join(', ') || 'a definir'}`);
     }
   } else lines.push('Ainda não definida');
   lines.push('', '🔗 Ver no Candeia:', link);

@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
   Check,
@@ -20,15 +20,19 @@ import {
 import { EmptyState, FormError, Modal, PageHeader } from '../components/ui';
 import ProfileAvatar from '../components/ProfileAvatar';
 import ServicesCalendar from '../components/ServicesCalendar';
-import { useMinistry } from '../context/MinistryContext';
+import { SERVICE_CHANGED, useMinistry } from '../context/MinistryContext';
 import { useDraft } from '../hooks/useDraft';
 import { validateService } from '../lib/validation';
 import { getPersonPhoto } from '../lib/avatars';
+import { serviceSignature } from '../lib/service-signature';
 import { ministryToday } from '../lib/service-calendar';
 import { unavailableOn } from '../lib/presence';
 import { servicesInMonth, singerKeys } from '../lib/member-profile';
 import '../components/member-profile.css';
 import { SERVICE_TYPES, type Assignment, type Person, type Service, type SetlistItem, type Song } from '../types';
+import { lastPlayedBefore, playedAgo } from '../lib/song-history';
+import { findLyricsMatch } from '../lib/lyrics-search';
+import { normalizeSearch } from '../lib/music';
 import { isPendingChords } from '../lib/suggestions';
 import './services.css';
 
@@ -49,18 +53,25 @@ export function newService(date = ministryToday()): Service {
   };
 }
 
+const DRAFT_OUTDATED =
+  'Este culto foi alterado depois que você começou a editar. Para ver a versão atual, toque em Cancelar e descarte. Se salvar de novo, o que está aqui substitui a versão atual.';
+/** Past services shown at a time. */
+const LIST_STEP = 20;
 export const MAX_REPEAT_WEEKS = 12;
 
 /** Weekly copies of a new service: same day of the week, time, type, notes and event flag, but no team or songs.
- * Dates that already have a service at the same time are left out. */
-export function weeklyRepeats(service: Service, weeks: number, existing: Service[]): Service[] {
+ * Dates that already have a service at the same time are left out. `ids` remembers the identifier given to
+ * each date, so saving again after a lost connection updates the same services instead of duplicating them. */
+export function weeklyRepeats(service: Service, weeks: number, existing: Service[], ids: Map<string, string> = new Map()): Service[] {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(service.date)) return [];
   const start = Date.parse(`${service.date}T12:00:00Z`);
   if (Number.isNaN(start)) return [];
   return Array.from({ length: Math.max(0, Math.min(MAX_REPEAT_WEEKS, Math.floor(weeks))) }, (_, index) => {
     const date = new Date(start + (index + 1) * 7 * 86_400_000).toISOString().slice(0, 10);
-    return { ...service, id: crypto.randomUUID(), date, assignments: [], repertoire: [] };
-  }).filter(copy => !existing.some(item => item.date === copy.date && item.time === copy.time));
+    const id = ids.get(date) ?? crypto.randomUUID();
+    ids.set(date, id);
+    return { ...service, id, date, assignments: [], repertoire: [] };
+  }).filter(copy => !existing.some(item => item.id !== copy.id && item.date === copy.date && item.time === copy.time));
 }
 
 /** The most used service types first, so the usual ones are one tap away. */
@@ -92,12 +103,21 @@ export interface RepertoirePickerDraft {
 }
 interface ServiceEditorDraft {
   service: Service;
+  /** The service as it was when this draft began, to notice changes made by someone else since. */
+  base?: string;
   /** Extra weekly services to create with a new one (0 = do not repeat). */
   repeatWeeks?: number;
   team: TeamPickerDraft;
   showTeamPicker: boolean;
   repertoire?: RepertoirePickerDraft;
   showRepertoirePicker?: boolean;
+}
+
+/** The pickers sit inside the form that saves the service: Enter in their search must not submit it. */
+function closeKeyboardOnEnter(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  event.currentTarget.blur();
 }
 
 /** Keep existing entries intact and append new songs in the order they were selected. */
@@ -126,19 +146,23 @@ export function RepertoirePicker({
   disabled: boolean;
 }) {
   const { data } = useMinistry();
-  const normalize = (text: string) =>
-    text
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLocaleLowerCase('pt-BR');
-  const query = normalize(value.search.trim());
+  const [tagIds, setTagIds] = useState<string[]>([]);
+  const [restedFirst, setRestedFirst] = useState(false);
+  const query = normalizeSearch(value.search);
+  const lastPlayed = useMemo(() => lastPlayedBefore(data.services, service.date, service.id), [data.services, service.date, service.id]);
   const existing = new Set(service.repertoire.map(item => item.songId));
   const selected = value.selection.filter(
     (id, index, selection) => selection.indexOf(id) === index && !existing.has(id) && songs.some(song => song.id === id),
   );
-  const visible = [...songs]
-    .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR') || a.artist.localeCompare(b.artist, 'pt-BR'))
-    .filter(song => !query || normalize(`${song.title} ${song.artist}`).includes(query));
+  const byTitle = (a: Song, b: Song) => a.title.localeCompare(b.title, 'pt-BR') || a.artist.localeCompare(b.artist, 'pt-BR');
+  const visible = songs
+    .filter(song => tagIds.every(id => song.tagIds.includes(id)))
+    .filter(
+      song =>
+        !query || normalizeSearch(`${song.title} ${song.artist}`).includes(query) || Boolean(findLyricsMatch(song.content, value.search)),
+    )
+    // Never played ('') comes first, then the ones resting the longest.
+    .sort((a, b) => (restedFirst && (lastPlayed.get(a.id) ?? '').localeCompare(lastPlayed.get(b.id) ?? '')) || byTitle(a, b));
   const eligible = visible.filter(song => !existing.has(song.id));
   const allVisibleSelected = eligible.length > 0 && eligible.every(song => selected.includes(song.id));
   function selectVisible() {
@@ -155,12 +179,42 @@ export function RepertoirePicker({
       <label className="field">
         <span>Buscar músicas</span>
         <input
-          placeholder="Título ou artista"
+          enterKeyHint="search"
+          onKeyDown={closeKeyboardOnEnter}
+          placeholder="Título, artista ou trecho da letra"
           value={value.search}
           disabled={disabled}
           onChange={event => onChange({ ...value, search: event.target.value })}
         />
       </label>
+      <div className="chips service-song-filters" role="group" aria-label="Filtrar músicas">
+        <button
+          type="button"
+          className={`chip ${restedFirst ? 'active' : ''}`}
+          aria-pressed={restedFirst}
+          disabled={disabled}
+          onClick={() => setRestedFirst(current => !current)}
+        >
+          <Clock3 size={13} aria-hidden="true" />
+          Há mais tempo sem tocar
+        </button>
+        {data.tags.map(tag => {
+          const active = tagIds.includes(tag.id);
+          return (
+            <button
+              key={tag.id}
+              type="button"
+              className={`chip ${active ? 'active' : ''}`}
+              aria-pressed={active}
+              disabled={disabled}
+              onClick={() => setTagIds(current => (active ? current.filter(id => id !== tag.id) : [...current, tag.id]))}
+            >
+              <span className="service-tag-dot" style={{ backgroundColor: tag.color }} aria-hidden="true" />
+              {tag.name}
+            </button>
+          );
+        })}
+      </div>
       <div className="service-batch-toolbar">
         <button type="button" className="button button-ghost" disabled={disabled || !eligible.length} onClick={selectVisible}>
           {allVisibleSelected ? 'Desmarcar visíveis' : 'Selecionar visíveis'}
@@ -195,6 +249,7 @@ export function RepertoirePicker({
               <span>
                 <strong>{song.title}</strong>
                 <small>{song.artist}</small>
+                <small className="service-song-last">{playedAgo(lastPlayed.get(song.id), service.date)}</small>
                 {included && <small>Já no repertório</small>}
                 {isPendingChords(song) && <small className="service-song-pending">Cifra pendente: adicione antes do ensaio</small>}
                 {(() => {
@@ -210,7 +265,7 @@ export function RepertoirePicker({
             </label>
           );
         })}
-        {!visible.length && <p className="muted service-batch-empty">Nenhuma música corresponde à busca.</p>}
+        {!visible.length && <p className="muted service-batch-empty">Nenhuma música corresponde à busca e às etiquetas escolhidas.</p>}
       </div>
       {selected.length > 0 && (
         <p className="muted service-repertoire-selection">
@@ -341,6 +396,8 @@ export function TeamPicker({
         <span className="service-picker-sr-only">Buscar pessoas</span>
         <Search size={18} aria-hidden="true" />
         <input
+          enterKeyHint="search"
+          onKeyDown={closeKeyboardOnEnter}
           type="search"
           placeholder="Buscar pessoa ou função"
           value={value.search}
@@ -504,6 +561,7 @@ export function ServiceForm({
     hasDraft,
   } = useDraft<ServiceEditorDraft>(`service:${existing ? initial.id : 'new'}`, {
     service: initial,
+    base: serviceSignature(initial),
     team: teamPickerFromAssignments(initial.assignments),
     showTeamPicker: false,
   });
@@ -515,10 +573,12 @@ export function ServiceForm({
   const setDraft = (service: Service) => setEditor(current => ({ ...current, service }));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const typeSuggestionsId = useId();
   const typeHintId = useId();
   const types = serviceTypeSuggestions(data.services, initial.type);
   const lock = useRef(false);
+  const repeatIds = useRef(new Map<string, string>());
   const previousService = previousTeamService(draft, data.services);
   const team = restoreTeamPickerDraft(editor.team, draft, data.people);
   const selectedAssignments = selectedTeamAssignments(team.selection, draft, data.people, team.additional, true);
@@ -569,14 +629,25 @@ export function ServiceForm({
       setError(validationError);
       return;
     }
+    const current = data.services.find(service => service.id === initial.id);
+    if (current && editor.base && serviceSignature(current) !== editor.base) {
+      // The warning comes once; saving again is the person's decision to keep this draft.
+      setEditor(value => ({ ...value, base: serviceSignature(current) }));
+      setError(DRAFT_OUTDATED);
+      return;
+    }
     lock.current = true;
     setSaving(true);
     setError(null);
     try {
-      await onSave(cleaned, existing ? [] : weeklyRepeats(cleaned, editor.repeatWeeks || 0, data.services));
+      await onSave(cleaned, existing ? [] : weeklyRepeats(cleaned, editor.repeatWeeks || 0, data.services, repeatIds.current));
       discardDraft();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Não foi possível salvar o culto. Tente novamente.');
+      if (caught instanceof Error && caught.message === SERVICE_CHANGED) {
+        // Already warned: the next save keeps this draft.
+        setEditor(value => ({ ...value, base: undefined }));
+        setError(DRAFT_OUTDATED);
+      } else setError(caught instanceof Error ? caught.message : 'Não foi possível salvar o culto. Tente novamente.');
     } finally {
       lock.current = false;
       setSaving(false);
@@ -587,7 +658,7 @@ export function ServiceForm({
   const dayLabel = validDate ? formatServiceDate(draft.date, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Escolha a data';
   const disabled = busy || saving;
   const repeatWeeks = existing ? 0 : editor.repeatWeeks || 0;
-  const repeats = weeklyRepeats(draft, repeatWeeks, data.services);
+  const repeats = weeklyRepeats(draft, repeatWeeks, data.services, repeatIds.current);
   const skippedRepeats = repeatWeeks - repeats.length;
   return (
     <form onSubmit={submit} className="service-form">
@@ -951,22 +1022,39 @@ export function ServiceForm({
               </span>
             )}
           </p>
-          <div className="form-actions">
-            <button
-              type="button"
-              className="button button-secondary"
-              disabled={disabled}
-              onClick={() => {
-                discardDraft();
-                onCancel();
-              }}
-            >
-              Cancelar
-            </button>
-            <button className="button button-primary" disabled={disabled}>
-              {saving ? 'Salvando…' : repeats.length ? `Salvar ${repeats.length + 1} cultos` : 'Salvar culto'}
-            </button>
-          </div>
+          {discarding ? (
+            // The keys keep React from turning "Continuar editando" into the submit button mid-click.
+            <div key="discard" className="form-actions" role="group" aria-label="Descartar o que você preencheu?">
+              <p className="service-form-discard">Descartar o que você preencheu?</p>
+              <button type="button" className="button button-secondary" autoFocus onClick={() => setDiscarding(false)}>
+                Continuar editando
+              </button>
+              <button
+                type="button"
+                className="button button-danger"
+                onClick={() => {
+                  discardDraft();
+                  onCancel();
+                }}
+              >
+                Descartar
+              </button>
+            </div>
+          ) : (
+            <div key="save" className="form-actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={disabled}
+                onClick={() => (hasDraft ? setDiscarding(true) : onCancel())}
+              >
+                Cancelar
+              </button>
+              <button className="button button-primary" disabled={disabled}>
+                {saving ? 'Salvando…' : repeats.length ? `Salvar ${repeats.length + 1} cultos` : 'Salvar culto'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </form>
@@ -985,7 +1073,7 @@ export function relativeDay(date: string, today: string): string {
 }
 
 export default function ServicesPage() {
-  const { data, profile, canPlan, busy, error, saveService, presenceEnabled } = useMinistry();
+  const { data, profile, canPlan, busy, saveService, presenceEnabled } = useMinistry();
   const [view, setViewState] = useState<'list' | 'calendar'>(() => {
     try {
       return localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'list';
@@ -1005,6 +1093,7 @@ export default function ServicesPage() {
   const [filter, setFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming');
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
+  const [listLimit, setListLimit] = useState(LIST_STEP);
   const [showFilters, setShowFilters] = useState(false);
   const [editing, setEditing] = useState<Service | null>(null);
   const [datePrefill, setDatePrefill] = useState<string | undefined>();
@@ -1012,8 +1101,23 @@ export default function ServicesPage() {
     setDatePrefill(date);
     setEditing(newService(date));
   }
-  const now = Date.now();
-  const isUpcoming = (service: Service) => new Date(`${service.date}T${service.time || '00:00'}`).getTime() >= now;
+  // "Novo culto" on the home page opens the form directly.
+  const [params, setParams] = useSearchParams();
+  const wantsNew = params.get('novo') === '1';
+  useEffect(() => {
+    if (!wantsNew) return;
+    setParams(
+      current => {
+        const next = new URLSearchParams(current);
+        next.delete('novo');
+        return next;
+      },
+      { replace: true },
+    );
+    if (canPlan) createService();
+  }, [wantsNew, canPlan, setParams]);
+  // Today's service stays under "Próximos" while it is happening, as on the home page.
+  const isUpcoming = (service: Service) => service.date >= ministryToday();
   const upcoming = data.services.filter(isUpcoming);
   const past = data.services.filter(service => !isUpcoming(service));
   const query = search.trim().toLocaleLowerCase('pt-BR');
@@ -1034,6 +1138,7 @@ export default function ServicesPage() {
         ? `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`)
         : `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`),
     );
+  const shownServices = filter === 'upcoming' ? filtered : filtered.slice(0, listLimit);
   const types = serviceTypeSuggestions(data.services);
   const activeFilters = (query ? 1 : 0) + (typeFilter ? 1 : 0);
   const today = ministryToday();
@@ -1051,7 +1156,6 @@ export default function ServicesPage() {
           )
         }
       />
-      <FormError error={error} />
       <div className="services-view-switch" aria-label="Visualização dos cultos">
         <button
           type="button"
@@ -1116,7 +1220,10 @@ export default function ServicesPage() {
               key={item.value}
               className={`chip ${filter === item.value ? 'active' : ''}`}
               aria-pressed={filter === item.value}
-              onClick={() => setFilter(item.value)}
+              onClick={() => {
+                setFilter(item.value);
+                setListLimit(LIST_STEP);
+              }}
             >
               {item.label}
             </button>
@@ -1135,7 +1242,7 @@ export default function ServicesPage() {
         />
       ) : filtered.length ? (
         <div className="services-list">
-          {filtered.map(service => {
+          {shownServices.map(service => {
             const upcomingService = isUpcoming(service);
             const people = service.assignments
               .map(item => data.people.find(person => person.id === item.personId))
@@ -1192,7 +1299,12 @@ export default function ServicesPage() {
                     </span>
                     {presenceEnabled && upcomingService && service.assignments.length > 0 && (
                       <span className={`services-presence ${confirmed === service.assignments.length ? 'services-presence-full' : ''}`}>
-                        <Check size={13} aria-hidden="true" /> {confirmed} de {service.assignments.length} confirmados
+                        {confirmed === service.assignments.length ? (
+                          <Check size={13} aria-hidden="true" />
+                        ) : (
+                          <Clock3 size={13} aria-hidden="true" />
+                        )}{' '}
+                        {confirmed} de {service.assignments.length} confirmados
                       </span>
                     )}
                   </div>
@@ -1220,6 +1332,15 @@ export default function ServicesPage() {
               </article>
             );
           })}
+          {shownServices.length < filtered.length && (
+            <button
+              type="button"
+              className="button button-secondary services-more"
+              onClick={() => setListLimit(limit => limit + LIST_STEP)}
+            >
+              Ver mais cultos ({filtered.length - shownServices.length})
+            </button>
+          )}
         </div>
       ) : (
         <EmptyState

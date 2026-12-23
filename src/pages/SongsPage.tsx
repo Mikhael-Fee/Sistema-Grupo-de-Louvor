@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
@@ -978,7 +978,7 @@ function PendingChordsCard({
 }
 
 export default function SongsPage() {
-  const { data, canEditLibrary, deleteSong, busy, error, profile, loading } = useMinistry();
+  const { data, canEditLibrary, deleteSong, busy, profile, loading } = useMinistry();
   const [query, setQuery] = useState('');
   const [keyFilter, setKeyFilter] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1010,9 +1010,11 @@ export default function SongsPage() {
   const [deleting, setDeleting] = useState<Song | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  // Letters appear at once; the list follows when the search is ready.
+  const searched = useDeferredValue(query);
   // Title and artist matches come first; songs found only by a line of the lyrics follow, with that line shown.
   const { songs, lyricHits } = useMemo(() => {
-    const term = normalizeSearch(query).trim();
+    const term = normalizeSearch(searched).trim();
     const hits = new Map<string, LyricsMatch>();
     const byName: Song[] = [];
     const byLyrics: Song[] = [];
@@ -1022,7 +1024,7 @@ export default function SongsPage() {
         byName.push(song);
         continue;
       }
-      const hit = findLyricsMatch(song.content, query);
+      const hit = findLyricsMatch(song.content, searched);
       if (hit) {
         hits.set(song.id, hit);
         byLyrics.push(song);
@@ -1030,7 +1032,7 @@ export default function SongsPage() {
     }
     const byTitle = (a: Song, b: Song) => a.title.localeCompare(b.title, 'pt-BR');
     return { songs: [...byName.sort(byTitle), ...byLyrics.sort(byTitle)], lyricHits: hits };
-  }, [data.songs, query, keyFilter, selectedTags]);
+  }, [data.songs, searched, keyFilter, selectedTags]);
   const filtered = Boolean(query || keyFilter || selectedTags.length);
   const reset = () => {
     setQuery('');
@@ -1217,7 +1219,6 @@ export default function SongsPage() {
           </button>
         )}
       </div>
-      <FormError error={error} />
       <FormError error={resumeError} />
       {resuming && (
         <p role="status" aria-busy="true">

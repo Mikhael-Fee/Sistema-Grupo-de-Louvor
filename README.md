@@ -6,7 +6,7 @@ Endereço existente do site: **[louvor-grupo-fxebsy.netlify.app](https://louvor-
 
 A atualização de 14/10/2026 está publicada no mesmo endereço, com deploy `6acfb79bdbdd1aa89fbe41af` confirmado `ready`. Inclui calendário de cultos, destaque de eventos, músicas por etiqueta, sugestões de vídeos e uma versão YouTube própria por música no culto. O ministério agora exige login e aprovação, a barra lateral de rolagem fica oculta e os ícones de instalação usam a mesma chama da marca. A migração 006 foi aplicada e reinspecionada no Supabase existente, preservando os valores das colunas anteriores; veja as verificações e seus limites em [VALIDACAO.md](docs/VALIDACAO.md).
 
-Código em [Mikhael-Fee/Sistema-Grupo-de-Louvor](https://github.com/Mikhael-Fee/Sistema-Grupo-de-Louvor), branch `main`. O site usa publicação direta no Netlify, sem integração Git; novos commits não atualizam a aplicação automaticamente.
+Código em [Mikhael-Fee/Sistema-Grupo-de-Louvor](https://github.com/Mikhael-Fee/Sistema-Grupo-de-Louvor), branch `main`. O Netlify publica automaticamente o que entra na `main` e cria uma prévia para cada pull request. Cada publicação consome créditos; mudanças só em testes, documentação, CI ou migrações não geram publicação (`netlify.toml`).
 
 ## Acesso
 
@@ -41,7 +41,7 @@ Configure as duas variáveis públicas do Supabase usando `.env.example`: `VITE_
 - **Selecionar equipe** ou **Editar equipe** abre o único editor da escala, com seleção de várias pessoas, funções adicionais e seleção dos resultados visíveis. Desmarque para retirar alguém; **Salvar equipe** grava a equipe inteira de uma vez. **Reutilizar última escala** aproveita a escala anterior, respeitando funções válidas e vínculos já existentes.
 - Rascunhos de música, pessoa, etiqueta, culto e ajustes guardados em `sessionStorage`, separados por conta e aba. Fechar o editor ou mudar de tela permite retomá-los; **Cancelar** descarta, salvar com sucesso limpa o rascunho e sair da conta limpa os rascunhos daquela conta na aba. Eles não são backup nem sincronização entre dispositivos.
 - Supabase Auth com cadastro, confirmação e recuperação de senha; RLS e RPCs protegem os papéis administrador, líder e músico.
-- Acesso por conta aprovada e PWA com cache do shell estático. Dados reais e consultas às fontes exigem conexão; respostas do Supabase não entram no cache do service worker. Uma versão nova oferece **Atualizar agora** ou **Depois**; atualizar recarrega a página por escolha do usuário e preserva seus rascunhos na mesma aba.
+- Acesso por conta aprovada e PWA com cache do shell estático. Dados reais e consultas às fontes exigem conexão; respostas do Supabase não entram no cache do service worker. Os cultos e as cifras ficam em uma cópia no aparelho para consulta sem internet. Uma versão nova é aplicada sozinha quando não há edição em andamento, preservando os rascunhos.
 
 ## Buscar letra e cifra
 
@@ -89,6 +89,18 @@ O projeto `fxebsycpbybhzkpnxzoo` já recebeu as migrações 001 a 005 na versão
 
 Esta atualização usa [006_calendar_videos_private_access.sql](supabase/migrations/006_calendar_videos_private_access.sql), somente após a 005: acrescenta `services.is_event` e `repertoire.youtube_url`, atualiza o salvamento transacional e desativa os RPCs de consulta sem login. Cultos antigos começam como não eventos, sem substituir datas, repertórios, escalas, músicas, fotos, vínculos ou contas. Clientes antigos que omitem os novos campos preservam os valores já salvos desses campos. O helper `node scripts/configure-calendar-videos.mjs` faz inspeção; `--apply` instala somente a 006 ausente e compara os valores das colunas existentes na mesma transação. **A 006 já foi aplicada no projeto real e a reinspeção confirmou `schema_changed: false`.** As quantidades e os hashes dos valores anteriores foram preservados; não reaplique migrações anteriores para instalar esta atualização. Os helpers históricos de consulta pública não devem ser usados com `--enable` nem para restaurar o acesso público.
 
+Depois da 006, cada arquivo é colado e executado uma vez, em ordem, no SQL Editor do Supabase:
+
+| Migração | O que acrescenta |
+| --- | --- |
+| 007 | arquivar pessoas da equipe |
+| 008 | confirmação de presença e datas indisponíveis |
+| 009 | avisos de escala no celular |
+| 010 | aniversário, WhatsApp e tons de cada cantor |
+| 011 | sugestões de louvores |
+| 012 | aviso de sugestão aprovada |
+| 013 | e-mails de login e senha temporária |
+
 ```sh
 npm run typecheck
 npm test
@@ -121,8 +133,8 @@ O envio antigo de um ZIP contendo somente `dist` não publica as funções; use 
 
 O build também empacota os seis arquivos públicos de `browser-extension/candeia-cifraclub` em `/downloads/candeia-cifraclub.zip`. O ZIP e os códigos móveis antigos mantidos por compatibilidade são ignorados pelo Git, não contêm configuração Supabase e ficam fora do precache da PWA. O leitor PDF.js e seus workers também ficam fora desse precache e são carregados somente ao escolher um PDF. A leitura aplica compatibilidade de `Promise.withResolvers` na página e no worker; o Vite pré-otimiza esses módulos para evitar um recarregamento de desenvolvimento durante a importação. Para os testes da extensão neste ambiente, instale o navegador oficial de testes com `PLAYWRIGHT_BROWSERS_PATH=/workspace/scratch/playwright-cifra-browsers npx playwright install chromium --no-shell`. A suíte usa esse cache para carregar a extensão em perfil isolado; não altera as políticas do Chromium gerenciado.
 
-O favicon e os ícones 192/512, maskable 512 e Apple 180 usam o mesmo contorno de chama laranja da marca. A barra da sidebar fica oculta, preservando rolagem por mouse, toque e teclado. No celular, abra o site HTTPS e use **Adicionar à tela inicial** no Safari ou a instalação oferecida pelo navegador Android. Se uma instalação antiga ainda mostrar a versão anterior, feche todas as abas/janelas do site e abra o endereço novamente. Nas versões seguintes, use **Atualizar agora** quando o aviso aparecer ou **Depois** para continuar a edição.
+O favicon e os ícones 192/512, maskable 512 e Apple 180 usam o mesmo contorno de chama laranja da marca. A barra da sidebar fica oculta, preservando rolagem por mouse, toque e teclado. No celular, abra o site HTTPS e use **Adicionar à tela inicial** no Safari ou a instalação oferecida pelo navegador Android. Se uma instalação antiga ainda mostrar a versão anterior, feche todas as abas/janelas do site e abra o endereço novamente.
 
 ## Organização
 
-`src/pages`: telas; `src/context`: sessão e operações reais; `src/hooks`: rascunhos; `src/lib`: domínio, fontes, PDF, gráficos, fotos e adapter Supabase; `netlify/functions`: consultas às fontes de cifras e vídeos; `supabase/migrations`: banco; `tests`: fixtures e testes. Os requisitos e critérios de aceitação estão em [PROJETO.md](docs/PROJETO.md). Medleys, disponibilidade, confirmação, histórico de alterações e sincronização offline dos dados seguem no roadmap. Uma instalação atende a um ministério.
+`src/pages`: telas; `src/context`: sessão e operações reais; `src/hooks`: rascunhos; `src/lib`: domínio, fontes, PDF, gráficos, fotos e adapter Supabase; `netlify/functions`: consultas às fontes de cifras e vídeos; `supabase/migrations`: banco; `tests`: fixtures e testes. Os requisitos e critérios de aceitação estão em [PROJETO.md](docs/PROJETO.md). Medleys e histórico de alterações seguem no roadmap. Uma instalação atende a um ministério.
