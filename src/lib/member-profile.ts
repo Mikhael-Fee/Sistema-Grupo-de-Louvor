@@ -1,5 +1,9 @@
 import type { MinistryData, Person, Service, Song } from '../types';
 
+/** On the scale and did not decline: a refusal does not count as serving. */
+const serves = (service: Service, personId: string) =>
+  service.assignments.some(assignment => assignment.personId === personId && assignment.status !== 'declined');
+
 const MONTHS = [
   'janeiro',
   'fevereiro',
@@ -74,12 +78,8 @@ export function upcomingBirthdays(people: Person[], today: string, days = 7): { 
 /** How many other services in the same month a person is already on (fair scale). */
 export function servicesInMonth(services: Service[], personId: string, date: string, excludeServiceId?: string): number {
   const month = date.slice(0, 7);
-  return services.filter(
-    service =>
-      service.id !== excludeServiceId &&
-      service.date.slice(0, 7) === month &&
-      service.assignments.some(assignment => assignment.personId === personId),
-  ).length;
+  return services.filter(service => service.id !== excludeServiceId && service.date.slice(0, 7) === month && serves(service, personId))
+    .length;
 }
 
 export interface PersonStats {
@@ -95,9 +95,7 @@ export interface PersonStats {
 
 /** What one person has served so far (services up to and including today). */
 export function personStats(data: Pick<MinistryData, 'services' | 'songs'>, personId: string, today: string): PersonStats {
-  const served = data.services.filter(
-    service => service.date <= today && service.assignments.some(assignment => assignment.personId === personId),
-  );
+  const served = data.services.filter(service => service.date <= today && serves(service, personId));
   const thisMonth = today.slice(0, 7);
   const thisYear = today.slice(0, 4);
   const functions = new Map<string, number>();
@@ -105,7 +103,8 @@ export function personStats(data: Pick<MinistryData, 'services' | 'songs'>, pers
   for (const service of served) {
     if (service.date.startsWith(thisYear)) {
       for (const assignment of service.assignments)
-        if (assignment.personId === personId) functions.set(assignment.function, (functions.get(assignment.function) ?? 0) + 1);
+        if (assignment.personId === personId && assignment.status !== 'declined')
+          functions.set(assignment.function, (functions.get(assignment.function) ?? 0) + 1);
     }
     for (const songId of new Set(service.repertoire.map(item => item.songId))) songs.set(songId, (songs.get(songId) ?? 0) + 1);
   }
@@ -143,6 +142,8 @@ export interface RehearsalSong {
   song: Song;
   key: string;
   serviceId: string;
+  /** Entry in that service's repertoire, to open the song in the service's key. */
+  itemId: string;
   serviceDate: string;
   /** Date of the last time this person played it, if ever. */
   lastPlayed?: string;
@@ -151,7 +152,7 @@ export interface RehearsalSong {
 /** Songs of the person's upcoming services, in the service's key, each once (the soonest service wins). */
 export function songsToRehearse(data: Pick<MinistryData, 'services' | 'songs'>, personId: string, today: string): RehearsalSong[] {
   const ordered = [...data.services].sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`));
-  const mine = ordered.filter(service => service.assignments.some(assignment => assignment.personId === personId));
+  const mine = ordered.filter(service => serves(service, personId));
   const past = mine.filter(service => service.date < today);
   const result: RehearsalSong[] = [];
   for (const service of mine.filter(item => item.date >= today)) {
@@ -159,7 +160,7 @@ export function songsToRehearse(data: Pick<MinistryData, 'services' | 'songs'>, 
       const song = data.songs.find(candidate => candidate.id === item.songId);
       if (!song || result.some(existing => existing.song.id === song.id)) continue;
       const lastPlayed = past.filter(previous => previous.repertoire.some(entry => entry.songId === song.id)).at(-1)?.date;
-      result.push({ song, key: item.key, serviceId: service.id, serviceDate: service.date, lastPlayed });
+      result.push({ song, key: item.key, serviceId: service.id, itemId: item.id, serviceDate: service.date, lastPlayed });
     }
   }
   return result;

@@ -235,6 +235,7 @@ export async function setupMockMinistry(page: Page, role: Role = 'admin', initia
             position,
             status: assignment.status ?? 'pending',
             status_note: assignment.statusNote ?? '',
+            rescheduled: assignment.rescheduled === true,
           })),
         );
       case 'unavailability':
@@ -336,7 +337,8 @@ export async function setupMockMinistry(page: Page, role: Role = 'admin', initia
         return denied(route);
       }
       if (rpc === 'save_song') {
-        if (!authorized('library')) return denied(route);
+        // Migration 014: leaders add and edit songs too.
+        if (!authorized('plan')) return denied(route);
         const song = body.p_song as Song;
         if (song.tagIds.some(id => !mock.data.tags.some(tag => tag.id === id))) return error(route, '23503', 'Etiqueta inexistente.');
         mock.data.songs = put(mock.data.songs, song);
@@ -413,6 +415,8 @@ export async function setupMockMinistry(page: Page, role: Role = 'admin', initia
             item => item.id === assignment.id && item.personId === assignment.personId && item.function === assignment.function,
           );
           const base = { id: assignment.id, personId: assignment.personId, function: assignment.function };
+          // Migration 014: a new date or time asks again.
+          if (kept && previous && (previous.date !== service.date || previous.time !== service.time)) return { ...base, rescheduled: true };
           return kept?.status && kept.status !== 'pending' ? { ...base, status: kept.status, statusNote: kept.statusNote ?? '' } : base;
         });
         mock.data.services = put(mock.data.services, service);

@@ -1,6 +1,8 @@
 name: Validar Louvor
 on:
+  # Pull requests already test every branch; running on each push as well doubled the work.
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read

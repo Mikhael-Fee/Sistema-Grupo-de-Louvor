@@ -50,6 +50,8 @@ export interface MinistryAnalytics {
   times: AnalyticsCount[];
   timeline: AnalyticsTimeline[];
   timelineLabel: string;
+  /** Library songs and active people that do not appear in the selected period. */
+  idle: { songs: { id: string; label: string; artist: string }[]; people: { id: string; label: string }[] };
   inventory: { songs: number; people: number; tags: number; unusedSongs: number; unscheduledPeople: number };
 }
 
@@ -270,6 +272,16 @@ export function buildMinistryAnalytics(data: MinistryData, range: AnalyticsRange
     times: countRows(timeCounts, services.length),
     timeline: timeline.points,
     timelineLabel: timeline.label,
+    idle: {
+      songs: [...songs.values()]
+        .filter(song => !songCounts.has(song.id))
+        .map(song => ({ id: song.id, label: song.title, artist: song.artist }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
+      people: [...people.values()]
+        .filter(person => !personCounts.has(person.id))
+        .map(person => ({ id: person.id, label: person.name }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
+    },
     inventory: {
       songs: songs.size,
       people: people.size,

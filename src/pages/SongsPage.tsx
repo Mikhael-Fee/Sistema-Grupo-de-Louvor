@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
@@ -195,7 +195,7 @@ export function SongEditor({
   useEffect(() => {
     let active = true;
     const restored = (event: PageTransitionEvent) => {
-      if (!event.persisted || !profile?.approved || profile.role !== 'admin') return;
+      if (!event.persisted || !profile?.approved || !['admin', 'leader'].includes(profile.role)) return;
       const { pending, error: pendingError } = pendingCurrentTabImport(profile.id, null);
       if (pendingError) {
         setSourceOpen(true);
@@ -323,8 +323,10 @@ export function SongEditor({
           throw new Error(
             'Conclua ou feche esta transferência primeiro. Para buscar outra versão pelo aplicativo instalado, abra Biblioteca → Nova música; seu rascunho desta transferência será mantido.',
           );
-        if (!connected || !profile?.approved || profile.role !== 'admin')
-          throw new Error('Conecte o importador Firefox atualizado e entre com uma conta administradora para importar nesta janela.');
+        if (!connected || !profile?.approved || !['admin', 'leader'].includes(profile.role))
+          throw new Error(
+            'Conecte o importador Firefox atualizado e entre com uma conta de líder ou administrador para importar nesta janela.',
+          );
         // Flush even a pristine form and its manual key preference before leaving.
         // Reuse exactly the original editor key when the extension returns.
         let latestDraft = draft;
@@ -978,7 +980,7 @@ function PendingChordsCard({
 }
 
 export default function SongsPage() {
-  const { data, canEditLibrary, deleteSong, busy, error, profile, loading } = useMinistry();
+  const { data, canEditSongs, canEditLibrary, deleteSong, busy, profile, loading } = useMinistry();
   const [query, setQuery] = useState('');
   const [keyFilter, setKeyFilter] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1010,9 +1012,11 @@ export default function SongsPage() {
   const [deleting, setDeleting] = useState<Song | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  // Letters appear at once; the list follows when the search is ready.
+  const searched = useDeferredValue(query);
   // Title and artist matches come first; songs found only by a line of the lyrics follow, with that line shown.
   const { songs, lyricHits } = useMemo(() => {
-    const term = normalizeSearch(query).trim();
+    const term = normalizeSearch(searched).trim();
     const hits = new Map<string, LyricsMatch>();
     const byName: Song[] = [];
     const byLyrics: Song[] = [];
@@ -1022,7 +1026,7 @@ export default function SongsPage() {
         byName.push(song);
         continue;
       }
-      const hit = findLyricsMatch(song.content, query);
+      const hit = findLyricsMatch(song.content, searched);
       if (hit) {
         hits.set(song.id, hit);
         byLyrics.push(song);
@@ -1030,7 +1034,7 @@ export default function SongsPage() {
     }
     const byTitle = (a: Song, b: Song) => a.title.localeCompare(b.title, 'pt-BR');
     return { songs: [...byName.sort(byTitle), ...byLyrics.sort(byTitle)], lyricHits: hits };
-  }, [data.songs, query, keyFilter, selectedTags]);
+  }, [data.songs, searched, keyFilter, selectedTags]);
   const filtered = Boolean(query || keyFilter || selectedTags.length);
   const reset = () => {
     setQuery('');
@@ -1071,9 +1075,9 @@ export default function SongsPage() {
       setResuming(false);
       return;
     }
-    if (!canEditLibrary) {
+    if (!canEditSongs) {
       clearCurrentTabImport(pending.requestId);
-      setResumeError('Somente uma conta administradora pode concluir esta importação. Seu rascunho foi mantido.');
+      setResumeError('Somente líderes e administradores podem concluir esta importação. Seu rascunho foi mantido.');
       return;
     }
     const target = pending.target === 'new' ? 'new' : data.songs.find(song => song.id === pending.target);
@@ -1107,7 +1111,7 @@ export default function SongsPage() {
     return () => {
       active = false;
     };
-  }, [loading, profile?.id, canEditLibrary, data.songs, searchParams, setSearchParams, resumeEpoch]);
+  }, [loading, profile?.id, canEditSongs, data.songs, searchParams, setSearchParams, resumeEpoch]);
 
   async function removeSong() {
     if (!deleting) return;
@@ -1129,7 +1133,7 @@ export default function SongsPage() {
         eyebrow="REPERTÓRIO DO MINISTÉRIO"
         title="Biblioteca de músicas"
         action={
-          canEditLibrary && (
+          canEditSongs && (
             <div className="form-actions" style={{ marginTop: 0 }}>
               <button className="button button-secondary" onClick={() => setBatchImport(true)}>
                 <Download size={17} />
@@ -1154,7 +1158,7 @@ export default function SongsPage() {
           {data.tags.length} {data.tags.length === 1 ? 'etiqueta' : 'etiquetas'}
         </span>
       </div>
-      {pending.length > 0 && <PendingChordsCard items={pending} canEdit={canEditLibrary} disabled={resuming} onEdit={openEditor} />}
+      {pending.length > 0 && <PendingChordsCard items={pending} canEdit={canEditSongs} disabled={resuming} onEdit={openEditor} />}
       <section className="card songs-filters" aria-label="Filtros de músicas">
         <div className="songs-filter-row">
           <label className="songs-search">
@@ -1217,7 +1221,6 @@ export default function SongsPage() {
           </button>
         )}
       </div>
-      <FormError error={error} />
       <FormError error={resumeError} />
       {resuming && (
         <p role="status" aria-busy="true">
@@ -1266,7 +1269,7 @@ export default function SongsPage() {
                 {!song.tagIds.length && <span className="muted songs-no-tags">Sem etiquetas</span>}
               </div>
               <div className="songs-row-actions">
-                {canEditLibrary && (
+                {canEditSongs && (
                   <>
                     <button
                       className="icon-button"
@@ -1277,17 +1280,19 @@ export default function SongsPage() {
                     >
                       <Pencil size={16} />
                     </button>
-                    <button
-                      className="icon-button songs-delete"
-                      aria-label={`Excluir ${song.title}`}
-                      title="Excluir música"
-                      onClick={() => {
-                        setDeleting(song);
-                        setDeleteError(null);
-                      }}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    {canEditLibrary && (
+                      <button
+                        className="icon-button songs-delete"
+                        aria-label={`Excluir ${song.title}`}
+                        title="Excluir música"
+                        onClick={() => {
+                          setDeleting(song);
+                          setDeleteError(null);
+                        }}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </>
                 )}
                 <Link className="icon-button songs-open" to={`/musicas/${song.id}`} aria-label={`Abrir ${song.title}`}>
@@ -1311,7 +1316,7 @@ export default function SongsPage() {
                 <button className="button button-secondary" onClick={reset}>
                   Limpar filtros
                 </button>
-              ) : canEditLibrary ? (
+              ) : canEditSongs ? (
                 <button className="button button-primary" disabled={resuming} onClick={() => openEditor('new')}>
                   <Plus size={16} />
                   Adicionar música

@@ -67,12 +67,15 @@ export default function AdminPage() {
 
   const visibleProfiles = useMemo(
     () =>
-      profiles.filter(
-        user =>
-          (normalizeSearch(user.name).includes(normalizeSearch(query.trim())) ||
-            normalizeSearch(accounts.get(user.id)?.email || '').includes(normalizeSearch(query.trim()))) &&
-          (!statusFilter || (statusFilter === 'pending' ? !user.approved : user.approved)),
-      ),
+      [...profiles]
+        // Whoever waits for approval comes first.
+        .sort((a, b) => Number(a.approved) - Number(b.approved))
+        .filter(
+          user =>
+            (normalizeSearch(user.name).includes(normalizeSearch(query.trim())) ||
+              normalizeSearch(accounts.get(user.id)?.email || '').includes(normalizeSearch(query.trim()))) &&
+            (!statusFilter || (statusFilter === 'pending' ? !user.approved : user.approved)),
+        ),
     [profiles, accounts, query, statusFilter],
   );
   const approvedAdmins = profiles.filter(user => user.role === 'admin' && user.approved);
@@ -214,6 +217,19 @@ export default function AdminPage() {
                 {user.approved ? 'Aprovado' : 'Pendente'}
               </span>
               <span className="admin-person muted">{data.people.find(person => person.id === user.personId)?.name || 'Sem vínculo'}</span>
+              {!user.approved && (
+                <button
+                  className="button button-primary admin-approve"
+                  disabled={saving}
+                  aria-label={`Aprovar ${user.name}`}
+                  onClick={() => {
+                    setFormError(null);
+                    setEditing({ ...user, approved: true });
+                  }}
+                >
+                  <UserCheck size={16} /> Aprovar
+                </button>
+              )}
               <button
                 className="icon-button"
                 disabled={saving}
@@ -245,7 +261,7 @@ export default function AdminPage() {
           <article>
             <UserCheck size={20} />
             <h3>Líder</h3>
-            <p>Organiza cultos, escolhe músicas, define tons e monta a escala da equipe.</p>
+            <p>Organiza cultos, cadastra e edita músicas, define tons e monta a escala da equipe.</p>
           </article>
           <article>
             <Users size={20} />
@@ -256,7 +272,7 @@ export default function AdminPage() {
       </section>
       {editing && (
         <Modal
-          title="Editar acesso"
+          title={persistedEditing && !persistedEditing.approved ? 'Aprovar acesso' : 'Editar acesso'}
           onClose={() => {
             if (!saving) setEditing(null);
           }}
@@ -332,6 +348,11 @@ export default function AdminPage() {
                 <small className="muted">Permite consultar as informações do ministério.</small>
               </span>
             </label>
+            {editing.approved && !editing.personId && (
+              <p className="admin-last-admin">
+                Quem é esta pessoa na equipe? Sem vínculo ela entra, mas não vê a própria escala nem confirma presença.
+              </p>
+            )}
             {isLastAdmin && (
               <p className="admin-last-admin">
                 Este é o único administrador aprovado. Aprove outro administrador antes de alterar sua permissão ou suspender seu acesso.

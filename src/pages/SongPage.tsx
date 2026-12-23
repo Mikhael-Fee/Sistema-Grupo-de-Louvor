@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { EmptyState, FormError } from '../components/ui';
 import YoutubeVideoCard from '../components/YoutubeVideoCard';
+import SongSingersCard from '../components/SongSingersCard';
 import SongHistoryCard from '../components/SongHistoryCard';
 import { useMinistry } from '../context/MinistryContext';
 import { KEYS, transposeContent } from '../lib/music';
@@ -67,19 +68,32 @@ function storedSpeed(): number {
 }
 import './songs.css';
 
+const MY_KEY_SERVICE = 'candeia.reader.myKeyService';
+function prefersMyKey(serviceId: string): boolean {
+  try {
+    return sessionStorage.getItem(MY_KEY_SERVICE) === serviceId;
+  } catch {
+    return false;
+  }
+}
+
 export default function SongPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { data, canEditLibrary, canPlan, saveService, busy, profile } = useMinistry();
+  const { data, canEditSongs, canPlan, saveService, busy, profile } = useMinistry();
   const song = data.songs.find(item => item.id === id);
   const service = data.services.find(item => item.id === searchParams.get('service'));
   const setlistItem = service?.repertoire.find(item => item.id === searchParams.get('item') && item.songId === id);
   const defaultKey = setlistItem?.key || song?.churchKey || 'C';
   // A musician's own key opens the song from the library; inside a service the service key comes first.
   const [personal, setPersonal] = useState<PersonalSetting>(() => (id ? readPersonal(id) : {}));
-  const [viewKey, setViewKey] = useState(() => (!setlistItem && personal.key) || defaultKey);
+  const myKey =
+    personal.key || data.songKeys?.find(item => item.songId === id && item.personId === profile?.personId && KEYS.includes(item.key))?.key;
+  // In a service everyone starts in the service key; whoever switches to their own keeps it for the whole setlist.
+  const [preferMine, setPreferMine] = useState(() => (service ? prefersMyKey(service.id) : false));
+  const [viewKey, setViewKey] = useState(() => (setlistItem ? preferMine && myKey : personal.key) || defaultKey);
   const [capoOpen, setCapoOpen] = useState(false);
   const capo = personal.capo ?? 0;
   const [showChords, setShowChords] = useState(true);
@@ -94,18 +108,21 @@ export default function SongPage() {
   const readerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (editing || !id || !profile || !canEditLibrary || !isFirefoxInstalledApp()) return;
+    if (editing || !id || !profile || !canEditSongs || !isFirefoxInstalledApp()) return;
     const { pending } = pendingCurrentTabImport(profile.id, null);
     // Back may reload the detail document instead of restoring the open editor.
     // Let the library resume/cancel the worker and reopen this same song draft.
     if (pending?.target === id) navigate(`/musicas?candeia_import=${pending.requestId}`, { replace: true });
-  }, [editing, id, profile?.id, canEditLibrary, navigate]);
+  }, [editing, id, profile?.id, canEditSongs, navigate]);
 
   useEffect(() => {
     const mine = id ? readPersonal(id) : {};
     setPersonal(mine);
-    setViewKey((!setlistItem && mine.key) || defaultKey);
+    const teamKey = data.songKeys?.find(item => item.songId === id && item.personId === profile?.personId)?.key;
+    const own = mine.key || (teamKey && KEYS.includes(teamKey) ? teamKey : undefined);
+    setViewKey((setlistItem ? preferMine && own : mine.key) || defaultKey);
     setSaveError(null);
+    // Saving my key in another place must not change the key on screen.
   }, [id, defaultKey, setlistItem?.id]);
   useEffect(() => {
     setSaved(false);
@@ -248,6 +265,17 @@ export default function SongPage() {
     setViewKey(key);
     setSaved(false);
     setSaveError(null);
+  };
+  const chooseServiceKey = (mine: boolean) => {
+    if (!service || !myKey) return;
+    setPreferMine(mine);
+    try {
+      if (mine) sessionStorage.setItem(MY_KEY_SERVICE, service.id);
+      else sessionStorage.removeItem(MY_KEY_SERVICE);
+    } catch {
+      /* Preference only. */
+    }
+    changeKey(mine ? myKey : defaultKey);
   };
   const stepKey = (step: number) => {
     const index = KEYS.indexOf(viewKey);
@@ -440,7 +468,7 @@ export default function SongPage() {
               </div>
             </div>
             <div className="song-actions" role="group" aria-label="Ações da música">
-              {canEditLibrary && (
+              {canEditSongs && (
                 <button className="button button-secondary song-action" aria-label="Editar música" onClick={() => setEditing(true)}>
                   <Pencil size={16} />
                   <span>Editar</span>
@@ -597,6 +625,16 @@ export default function SongPage() {
             </p>
           </div>
         )}
+        {setlistItem && myKey && myKey !== defaultKey && (
+          <div className="song-key-choice" role="group" aria-label="Tom para ler neste culto">
+            <button type="button" aria-pressed={viewKey === defaultKey} onClick={() => chooseServiceKey(false)}>
+              Culto <strong>{defaultKey}</strong>
+            </button>
+            <button type="button" aria-pressed={viewKey === myKey} onClick={() => chooseServiceKey(true)}>
+              Meu tom <strong>{myKey}</strong>
+            </button>
+          </div>
+        )}
         <div className="song-reader-context">
           <span>{reading ? song.title : showChords ? 'Letra e cifra' : 'Somente letra'}</span>
           <span>
@@ -698,7 +736,7 @@ export default function SongPage() {
             <div className="song-reader-footer-actions">
               <button className="button button-secondary" onClick={keepMyKey}>
                 <Save size={14} />
-                Guardar {viewKey} como meu tom
+                Ler sempre em {viewKey} neste aparelho
               </button>
               <button className="button button-ghost" onClick={() => changeKey(defaultKey)}>
                 Voltar para {defaultKey}
@@ -773,6 +811,7 @@ export default function SongPage() {
                 <p className={!setlistItem.notes ? 'muted' : ''}>{setlistItem.notes || 'Nenhuma orientação específica no repertório.'}</p>
               </section>
             )}
+            <SongSingersCard song={song} viewKey={viewKey} onKey={changeKey} />
             {referenceVideoUrl && (
               <section className="card song-video-reference">
                 <h2>

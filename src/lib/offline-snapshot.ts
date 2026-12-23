@@ -105,7 +105,7 @@ export function clearSnapshot(store = browserStore()): void {
 }
 
 /** True when an error means "no connection" rather than "not allowed" or "invalid". */
-export function isConnectionFailure(cause: unknown, online = typeof navigator === 'undefined' ? true : navigator.onLine): boolean {
+export function isConnectionFailure(cause: unknown, online = typeof navigator === 'undefined' || navigator.onLine !== false): boolean {
   if (!online) return true;
   const message = cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause ?? '');
   return /failed to fetch|fetch failed|networkerror|network request failed|load failed|AuthRetryableFetchError|ERR_INTERNET|ERR_NETWORK/i.test(

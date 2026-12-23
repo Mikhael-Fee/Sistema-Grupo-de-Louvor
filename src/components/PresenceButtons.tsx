@@ -46,6 +46,9 @@ export default function PresenceButtons({
         {status === 'confirmed' ? <Check size={14} /> : status === 'declined' ? <X size={14} /> : null}
         {STATUS_LABELS[status]}
       </span>
+      {!past && status === 'pending' && assignments.some(item => item.rescheduled) && (
+        <small className="presence-note">A data ou o horário deste culto mudou. Confirme de novo.</small>
+      )}
       {!declining && !past && status === 'confirmed' && (
         <button type="button" className="presence-change" disabled={disabled} onClick={() => setDeclining(true)}>
           Não vou mais poder

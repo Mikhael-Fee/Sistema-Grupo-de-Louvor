@@ -124,6 +124,21 @@ export function noticeContent(row, siteUrl) {
   const when = serviceWhen(row);
   const type = clean(row.service_type) || 'culto';
   const link = `${siteUrl}/cultos/${row.service_id}`;
+  if (row.rescheduled === true) {
+    const request = `a data ou o horário de ${type} mudou. Agora é ${when}, e você está como ${functions}.`;
+    return {
+      subject: `Mudou a data ou o horário: ${type}, ${when}`,
+      text: `${firstName}, ${request}\n\nConfirme de novo sua presença no Candeia: ${link}`,
+      html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#171717;max-width:520px">
+<p>${escapeHtml(firstName)}, ${escapeHtml(request)}</p>
+<p><a href="${escapeHtml(link)}">Confirmar presença de novo</a></p></div>`,
+      push: {
+        title: 'Mudou a data ou o horário',
+        body: `${type} · agora ${when} · Confirme de novo`,
+        url: `/cultos/${row.service_id}`,
+      },
+    };
+  }
   const subject = `Você foi escalado(a): ${type}, ${when}`;
   const text = `${firstName}, você foi escalado(a) para ${type}, ${when}, como ${functions}.\n\nConfirme sua presença no Candeia: ${link}`;
   const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#171717;max-width:520px">

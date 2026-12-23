@@ -81,7 +81,7 @@ function FirefoxMobileImporter() {
     /^[a-f\d]{64}$/i.test(release.sha256);
   return (
     <section className="cifra-firefox-guide" aria-labelledby="cifra-firefox-title">
-      <span className="cifra-guide-experiment">Teste para administradores</span>
+      <span className="cifra-guide-experiment">Teste para líderes e administradores</span>
       <h2 id="cifra-firefox-title">Importar pelo Firefox no Android</h2>
       <p>
         A extensão lê a cifra aberta no próprio Firefox e entrega uma prévia ao Candeia. A importação na aba normal já foi confirmada no
@@ -126,7 +126,7 @@ function FirefoxMobileImporter() {
           <strong>Instalar extensão de arquivo</strong>, selecione o arquivo e confirme as permissões.
         </li>
         <li>
-          Abra <strong>Candeia e Cifra Club no Firefox</strong>, entre na sua conta administradora do Candeia e toque em{' '}
+          Abra <strong>Candeia e Cifra Club no Firefox</strong>, entre na sua conta de líder ou administrador do Candeia e toque em{' '}
           <strong>Verificar conexão</strong> abaixo. O Candeia aberto no Chrome ou no aplicativo instalado por ele não recebe a extensão do
           Firefox.
         </li>
@@ -220,7 +220,7 @@ function MobileImporter() {
           no seu navegador.
         </p>
         <p>
-          A cifra precisa abrir normalmente no Cifra Club para você salvá-la. Uma conta administradora pode importar e salvar; as contas
+          A cifra precisa abrir normalmente no Cifra Club para você salvá-la. Líderes e administradores podem importar e salvar; as contas
           aprovadas podem consultar músicas e trocar o tom.
         </p>
       </section>

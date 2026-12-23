@@ -32,6 +32,10 @@ export function suggestionView(
   return now - Date.parse(item.lastActivityAt) <= OPEN_DAYS * DAY ? 'open' : 'archive';
 }
 
+/** Open suggestions a leader still has to decide on. */
+export const waitingDecision = (items: SongSuggestion[] | undefined, now = Date.now()): number =>
+  (items ?? []).filter(item => suggestionView(item, now) === 'open').length;
+
 export type SuggestionSort = 'recent' | 'votes';
 export function sortSuggestions(items: SongSuggestion[], sort: SuggestionSort): SongSuggestion[] {
   const recent = (a: SongSuggestion, b: SongSuggestion) => Date.parse(b.createdAt) - Date.parse(a.createdAt);

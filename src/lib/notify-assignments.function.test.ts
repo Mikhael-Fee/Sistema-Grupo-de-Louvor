@@ -64,7 +64,13 @@ beforeEach(async () => {
   vi.stubEnv('SUPABASE_URL', 'https://abcdefghijklmnopqrst.supabase.co');
   vi.stubEnv('SUPABASE_ANON_KEY', 'public-test-key');
   vi.stubEnv('VAPID_PUBLIC_KEY', vapid.getPublicKey().toString('base64url'));
-  vi.stubEnv('VAPID_PRIVATE_KEY', vapid.getPrivateKey().toString('base64url'));
+  // Node drops leading zero bytes of the key; real VAPID keys always have 32.
+  vi.stubEnv(
+    'VAPID_PRIVATE_KEY',
+    Buffer.concat([Buffer.alloc(32), vapid.getPrivateKey()])
+      .subarray(-32)
+      .toString('base64url'),
+  );
   vi.stubEnv('VAPID_SUBJECT', 'mailto:lider@example.test');
   vi.stubEnv('RESEND_API_KEY', 're_test');
   vi.stubEnv('BREVO_API_KEY', '');
@@ -126,6 +132,16 @@ describe('avisos de escala por e-mail e notificação', () => {
       body: 'Culto de domingo · domingo, 29/11 às 19:30 · Voz e Teclado',
       url: `/cultos/${SERVICE}`,
     });
+  });
+
+  it('quando o culto muda de data, diz que mudou e pede nova confirmação', () => {
+    const content = api.noticeContent({ ...row, rescheduled: true }, 'https://louvor.example.test');
+    expect(content.push).toEqual({
+      title: 'Mudou a data ou o horário',
+      body: 'Culto de domingo · agora domingo, 29/11 às 19:30 · Confirme de novo',
+      url: `/cultos/${SERVICE}`,
+    });
+    expect(content.text).toContain('Confirme de novo');
   });
 
   it('entrega a chave pública e recusa pedidos sem sessão ou sem culto antes de qualquer envio', async () => {

@@ -15,3 +15,9 @@
 .analytics-key-empty .analytics-key-label{color:var(--muted);font-weight:500}
 .analytics-keys-card .analytics-data-table .analytics-bars{margin-top:8px}
 @media(max-width:760px){.analytics-keys{gap:4px}.analytics-key-track{height:130px;border-radius:6px}.analytics-key-track>span{border-radius:6px}.analytics-key-value,.analytics-key-label{font-size:11px}}
+
+.analytics-idle summary { cursor: pointer; padding: 10px 0; font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.analytics-idle ul { margin: 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; }
+.analytics-idle li { padding: 9px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.analytics-idle li a { font-weight: 650; }
+.analytics-idle li span { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }

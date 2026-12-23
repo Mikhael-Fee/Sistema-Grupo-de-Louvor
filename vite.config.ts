@@ -16,7 +16,7 @@ export default defineConfig({
       injectRegister: null,
       registerType: 'autoUpdate',
       scope: '/',
-      includeAssets: ['icon.svg', 'pwa-192.png', 'pwa-512.png', 'pwa-maskable-512.png', 'apple-touch-icon.png'],
+      includeAssets: ['icon.svg', 'pwa-192.png', 'pwa-512.png', 'pwa-maskable-512.png', 'badge-96.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'Candeia — Ministério de Louvor',
         short_name: 'Candeia',
@@ -27,6 +27,10 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/',
         scope: '/',
+        shortcuts: [
+          { name: 'Cultos', url: '/cultos', icons: [{ src: '/pwa-192.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Músicas', url: '/musicas', icons: [{ src: '/pwa-192.png', sizes: '192x192', type: 'image/png' }] },
+        ],
         icons: [
           { src: '/pwa-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

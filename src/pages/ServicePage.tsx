@@ -88,8 +88,14 @@ function BulkTeamForm({
   const draft = restoreTeamPickerDraft(storedDraft, service, people);
   const assignments = selectedTeamAssignments(draft.selection, service, people, draft.additional, true);
   const previousService = previousTeamService(service, services);
+  const [confirmEmpty, setConfirmEmpty] = useState(false);
+  const emptied = service.assignments.length > 0 && !assignments.length;
   async function apply(next: Assignment[]) {
     if (busy) return;
+    if (emptied && !confirmEmpty) {
+      setConfirmEmpty(true);
+      return;
+    }
     if (await onSave(next)) discardDraft();
   }
   return (
@@ -125,7 +131,14 @@ function BulkTeamForm({
           }
         />
       )}
-      <FormError error={error} />
+      <FormError
+        error={
+          error ||
+          (confirmEmpty && emptied
+            ? `Ninguém está selecionado. Salvar assim tira da escala ${service.assignments.length === 1 ? 'a pessoa que estava' : 'todas as pessoas que estavam'} neste culto.`
+            : null)
+        }
+      />
       <div className="form-actions">
         <button
           type="button"
@@ -139,7 +152,7 @@ function BulkTeamForm({
           Cancelar
         </button>
         <button className="button button-primary" disabled={busy}>
-          {busy ? 'Salvando…' : 'Salvar equipe'}
+          {busy ? 'Salvando…' : confirmEmpty && emptied ? 'Salvar sem ninguém' : 'Salvar equipe'}
         </button>
       </div>
     </form>
@@ -409,6 +422,12 @@ export default function ServicePage() {
     useMinistry();
   const service = data.services.find(item => item.id === id);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [removed, setRemoved] = useState<{ item: SetlistItem; index: number; title: string } | null>(null);
+  useEffect(() => {
+    if (!removed) return;
+    const timer = window.setTimeout(() => setRemoved(null), 12_000);
+    return () => window.clearTimeout(timer);
+  }, [removed]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
@@ -522,6 +541,20 @@ export default function ServicePage() {
     repertoire.splice(targetIndex, 0, moved);
     await save({ ...currentService, repertoire });
   }
+  async function removeSong(item: SetlistItem, index: number, title: string) {
+    const saved = await save({
+      ...currentService,
+      repertoire: currentService.repertoire.filter(candidate => candidate.id !== item.id),
+    });
+    if (saved) setRemoved({ item, index, title });
+  }
+  /** Puts the song back where it was, with its key, note and video. */
+  async function undoRemoval() {
+    if (!removed) return;
+    const repertoire = currentService.repertoire.filter(candidate => candidate.id !== removed.item.id);
+    repertoire.splice(removed.index, 0, removed.item);
+    if (await save({ ...currentService, repertoire })) setRemoved(null);
+  }
   async function removeService() {
     if (lock.current || busy) return;
     lock.current = true;
@@ -589,8 +622,15 @@ export default function ServicePage() {
               {peopleCount === 1 ? 'pessoa' : 'pessoas'}
             </span>
             {summary && service.assignments.length > 0 && (
-              <span className="culto-presence-pill">
-                <Check size={13} aria-hidden="true" /> {summary.confirmed} de {service.assignments.length} confirmados
+              <span
+                className={`culto-presence-pill ${summary.confirmed === service.assignments.length ? '' : summary.confirmed ? 'is-partial' : 'is-none'}`}
+              >
+                {summary.confirmed === service.assignments.length ? (
+                  <Check size={13} aria-hidden="true" />
+                ) : (
+                  <Clock3 size={13} aria-hidden="true" />
+                )}{' '}
+                {summary.confirmed} de {service.assignments.length} confirmados
               </span>
             )}
             {offlineReadyAt && !offlineSavedAt && service.date >= ministryToday() && service.repertoire.length > 0 && (
@@ -685,6 +725,14 @@ export default function ServicePage() {
         </div>
       </section>
       <FormError error={actionError && !dialog && !editingItem ? actionError : null} />
+      {removed && (
+        <div className="culto-undo" role="status">
+          <span>{removed.title} saiu do repertório.</span>
+          <button type="button" disabled={disabled} onClick={() => void undoRemoval()}>
+            Desfazer
+          </button>
+        </div>
+      )}
       <FormError error={error} />
       {myAssignments.length > 0 && (
         <section className="card culto-presence-card" aria-label="Sua escala neste culto">
@@ -852,12 +900,7 @@ export default function ServicePage() {
                               className="icon-button"
                               disabled={disabled}
                               aria-label={`Remover ${song?.title || 'música'} do repertório`}
-                              onClick={() =>
-                                void save({
-                                  ...currentService,
-                                  repertoire: currentService.repertoire.filter(candidate => candidate.id !== item.id),
-                                })
-                              }
+                              onClick={() => void removeSong(item, index, song?.title || 'Música')}
                             >
                               <X size={17} />
                             </button>

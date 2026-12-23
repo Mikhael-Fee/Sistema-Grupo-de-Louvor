@@ -62,6 +62,8 @@ export interface Assignment {
   function: string;
   status?: AssignmentStatus;
   statusNote?: string;
+  /** The date or time changed after the person was told; absent until migration 014 is applied. */
+  rescheduled?: boolean;
 }
 export interface Unavailability {
   id: string;

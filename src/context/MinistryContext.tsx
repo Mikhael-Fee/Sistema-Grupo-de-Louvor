@@ -4,6 +4,7 @@ import { normalizeWhatsapp, validBirthday } from '../lib/member-profile';
 import { KEYS } from '../lib/music';
 import { validatePerson, validateService, validateSong, validateTag } from '../lib/validation';
 import { clearSnapshot, isConnectionFailure, keepStoragePersistent, readSnapshot, saveSnapshot } from '../lib/offline-snapshot';
+import { serviceSignature } from '../lib/service-signature';
 import { ministryToday } from '../lib/service-calendar';
 import { disablePush, notifyNewAssignments, notifySuggestionApproved } from '../lib/push-notifications';
 import type { AssignmentStatus, MinistryData, Person, Profile, Service, Song, Tag } from '../types';
@@ -16,7 +17,10 @@ interface MinistryContextValue {
   loading: boolean;
   busy: boolean;
   error: string | null;
+  /** Team, tags and deleting songs: administrators only. */
   canEditLibrary: boolean;
+  /** Adding and editing songs: administrators and leaders (migration 014). */
+  canEditSongs: boolean;
   canPlan: boolean;
   /** When set, the app is showing the copy saved on this device at that time (no connection). */
   offlineSavedAt: string | null;
@@ -37,6 +41,8 @@ interface MinistryContextValue {
   /** `repeats` are saved in the same operation (weekly copies made when creating a service). */
   saveService(service: Service, repeats?: Service[]): Promise<void>;
   deleteService(id: string): Promise<void>;
+  /** Sign-ups waiting for approval; always 0 for who is not an admin. */
+  pendingAccounts: number;
   listProfiles(): Promise<Profile[]>;
   updateProfile(profile: Profile): Promise<void>;
   updateProfilePhoto(photo: Blob | null): Promise<void>;
@@ -65,6 +71,10 @@ const Context = createContext<MinistryContextValue | null>(null);
 const check = (message: string | null) => {
   if (message) throw new Error(message);
 };
+const CONNECTION_FAILED = 'A internet falhou e não deu para confirmar o salvamento. O que você preencheu continua aqui: tente de novo.';
+export const SAVED_NOT_REFRESHED = 'Salvo. A lista na tela será atualizada assim que a internet voltar.';
+export const SERVICE_CHANGED =
+  'Outra pessoa alterou este culto enquanto você editava, e nada foi salvo ainda. A tela já mostra a versão nova: confira e salve de novo.';
 const OFFLINE_EDIT = 'Sem conexão: você está vendo os dados salvos neste aparelho. Alterações ficam disponíveis quando a internet voltar.';
 /** Refresh shared data when coming back to the app after this long, and every few minutes while open. */
 const FOCUS_REFRESH_MS = 30_000;
@@ -82,16 +92,19 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offlineSavedAt, setOfflineSavedAt] = useState<string | null>(null);
+  const [pendingAccounts, setPendingAccounts] = useState(0);
   const [weakSignal, setWeakSignal] = useState(false);
   const [offlineReadyAt, setOfflineReadyAt] = useState<string | null>(null);
   /** True once the first answer (data, saved copy or login) is on screen. */
   const settled = useRef(false);
   const lastLoaded = useRef(0);
   const lock = useRef(false);
+  const refreshing = useRef(false);
   const sequence = useRef(0);
   const loadUser = useCallback(async (userId?: string, blocking = true) => {
     const seq = ++sequence.current;
     sessionUser.current = userId;
+    refreshing.current = true;
     if (blocking) setLoading(true);
     setError(null);
     try {
@@ -108,11 +121,22 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
         setOfflineSavedAt(null);
         setWeakSignal(false);
         lastLoaded.current = Date.now();
+        if (nextProfile.approved && nextProfile.role === 'admin')
+          // Only a counter in the menu: failing to read it must not disturb the rest.
+          void repository
+            .countPendingProfiles()
+            .then(count => {
+              if (seq === sequence.current) setPendingAccounts(count);
+            })
+            .catch(() => undefined);
         if (nextProfile.approved) {
           const savedAt = saveSnapshot(nextProfile, nextData, ministryToday());
           setOfflineReadyAt(savedAt);
           if (savedAt) keepStoragePersistent();
-        } else setOfflineReadyAt(null);
+        } else {
+          clearSnapshot();
+          setOfflineReadyAt(null);
+        }
       }
     } catch (e) {
       if (seq !== sequence.current) return;
@@ -141,6 +165,7 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
       }
     } finally {
       if (seq === sequence.current) {
+        refreshing.current = false;
         settled.current = true;
         setLoading(false);
       }
@@ -205,12 +230,20 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       const userId = session?.user.id;
+      // An expired login that could not be renewed for lack of signal also arrives here without a
+      // session. Only SIGNED_OUT is a real exit; a first visit is handled by getSession above.
+      if (!userId && event !== 'SIGNED_OUT') return;
       // Supabase repeats SIGNED_IN on tab focus and TOKEN_REFRESHED regularly.
       // Reloading with a blocking spinner would unmount every open editor.
       if (userId === sessionUser.current && ['SIGNED_IN', 'TOKEN_REFRESHED', 'INITIAL_SESSION'].includes(event)) return;
       if (event === 'SIGNED_OUT') {
         sequence.current++;
         sessionUser.current = undefined;
+        // The server ended this access: the copy on this device goes with it.
+        clearSnapshot();
+        setOfflineSavedAt(null);
+        setWeakSignal(false);
+        setOfflineReadyAt(null);
         setProfile(null);
         setData(EMPTY);
         setLoading(false);
@@ -269,8 +302,23 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
     lock.current = true;
     setBusy(true);
     setError(null);
+    // A refresh already on its way holds data from before this change; drop its answer.
+    if (refreshing.current) {
+      sequence.current++;
+      refreshing.current = false;
+      lastLoaded.current = 0;
+    }
     try {
       await remote();
+    } catch (e) {
+      lock.current = false;
+      setBusy(false);
+      if (isConnectionFailure(e)) throw new Error(CONNECTION_FAILED);
+      throw e instanceof Error ? e : new Error('Não foi possível salvar.');
+    }
+    // The change is stored from here on: a failure to reload must not look like a failure to
+    // save, or the person would send it again and create a duplicate.
+    try {
       const changed = await repository.loadParts(parts);
       if (sessionUser.current === actor) {
         setData(current => {
@@ -279,8 +327,11 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
           return nextData;
         });
       }
-    } catch (e) {
-      throw e instanceof Error ? e : new Error('Não foi possível salvar.');
+    } catch {
+      if (sessionUser.current === actor) {
+        lastLoaded.current = 0;
+        setError(SAVED_NOT_REFRESHED);
+      }
     } finally {
       lock.current = false;
       setBusy(false);
@@ -302,6 +353,7 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
     weakSignal,
     offlineReadyAt,
     canEditLibrary: Boolean(!offlineSavedAt && profile?.approved && profile.role === 'admin'),
+    canEditSongs: Boolean(!offlineSavedAt && profile?.approved && ['admin', 'leader'].includes(profile.role)),
     canPlan: Boolean(!offlineSavedAt && profile?.approved && ['admin', 'leader'].includes(profile.role)),
     async signOut() {
       // The device copy belongs to this account only.
@@ -312,7 +364,8 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
       // This device stops receiving the previous account's scale notices.
       await disablePush().catch(() => undefined);
       if (supabase) {
-        const { error: e } = await supabase.auth.signOut();
+        // Only this device: leaving the church computer must not disconnect the phone.
+        const { error: e } = await supabase.auth.signOut({ scope: 'local' });
         if (e) throw e;
       }
       try {
@@ -335,7 +388,7 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
     async saveSong(song) {
       check(validateSong(song));
       if (song.tagIds.some(id => !data.tags.some(t => t.id === id))) throw new Error('Uma etiqueta selecionada não existe.');
-      await mutate('library', ['songs'], () => repository.saveSong(song));
+      await mutate('plan', ['songs'], () => repository.saveSong(song));
     },
     async deleteSong(id) {
       if (data.services.some(s => s.repertoire.some(i => i.songId === id)))
@@ -401,15 +454,29 @@ export function MinistryProvider({ children }: { children: ReactNode }) {
           throw new Error('Este integrante foi retirado da equipe ativa. Escolha uma pessoa ativa para novas escalas.');
         }
       }
-      await mutate('plan', ['services'], async () => {
-        await repository.saveService(service);
-        for (const repeat of repeats) await repository.saveService(repeat);
-      });
+      let conflict = false;
+      try {
+        await mutate('plan', ['services'], async () => {
+          // Saving rewrites the whole service, so do not erase what another leader just added.
+          const stored = previous && (await repository.readService(service.id));
+          if (previous && !stored) throw new Error('Este culto foi excluído por outra pessoa. Atualize a página para ver a lista atual.');
+          if (previous && stored && serviceSignature(stored) !== serviceSignature(previous)) {
+            conflict = true;
+            throw new Error(SERVICE_CHANGED);
+          }
+          await repository.saveService(service);
+          for (const repeat of repeats) await repository.saveService(repeat);
+        });
+      } catch (e) {
+        if (conflict) await loadUser(profile?.id, false);
+        throw e;
+      }
       if (supabase && service.assignments.length) void notifyNewAssignments(service.id);
     },
     async deleteService(id) {
       await mutate('plan', ['services'], () => repository.deleteService(id));
     },
+    pendingAccounts: profile?.approved && profile.role === 'admin' ? pendingAccounts : 0,
     listProfiles,
     presenceEnabled: Array.isArray(data.unavailability),
     async respondAssignment(assignmentId, status, note = '') {

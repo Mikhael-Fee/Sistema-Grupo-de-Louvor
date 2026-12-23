@@ -73,3 +73,11 @@
 .admin-access-note{font-size:12px;margin:0}
 .admin-access-message{display:flex;flex-direction:column;gap:10px}.admin-access-message pre{margin:0;padding:12px 14px;border-radius:9px;background:var(--surface-soft,var(--c-eef2f6ff));font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit}.admin-access-message .button{align-self:flex-start}
 @media(max-width:700px){.admin-access-password-row input{font-size:16px}}
+
+.admin-approve { min-height: 44px; }
+
+.admin-status-approved, .admin-access-ok { color: var(--c-39754aff); }
+.admin-status-pending, .admin-access-warn { color: var(--c-a34712ff); }
+@media(min-width:701px) { .admin-table-heading, .admin-user-row { grid-template-columns: minmax(140px,1.2fr) minmax(100px,1fr) minmax(90px,.8fr) minmax(100px,1fr) auto 36px; } .admin-user-row > .icon-button { grid-column: -2; } }
+@media(min-width:701px) and (max-width:1100px) { .admin-table-heading, .admin-user-row { grid-template-columns: minmax(140px,1.2fr) minmax(90px,1fr) minmax(85px,.8fr) auto 36px; } }
+@media(max-width:700px) { .admin-approve { grid-column: 1; margin-left: 48px; justify-self: start; } .admin-user-row > .icon-button { grid-row: 1; } }
