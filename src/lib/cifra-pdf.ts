@@ -109,6 +109,43 @@ export function pdfPageLines(words: PdfWord[], pageWidth: number): string[] {
   return [...header, ...left, '', ...right];
 }
 
+/** The credits can wrap onto more rows: everything up to the key belongs to "Composição de:". */
+function withoutCredits(lines: string[]): string[] {
+  const start = lines.findIndex(line => /^composi[çc][aã]o\s+de\s*:/i.test(line.trim()));
+  if (start < 0) return lines;
+  const next = lines
+    .slice(start + 1, start + 8)
+    .findIndex(line => isChordRow(line) || /^(?:\[|(?:tom|key|capotraste|capo|afina[çc][aã]o|tuning)\b)/i.test(line.trim()));
+  return lines.filter((_, index) => index < start || index > start + Math.max(0, next));
+}
+
+/**
+ * Keyboard and guitar drawings are printed as "Parte 1 de 4" plus the chord drawn. Without the
+ * picture, that pair would be read as lyrics. A chord row directly above lyrics is always kept.
+ */
+function withoutDiagramCaptions(lines: string[]): string[] {
+  const caption = (line?: string) => /^[[(]?parte \d{1,2} de \d{1,2}[\])]?:?$/i.test((line || '').replace(/\s+/g, ' ').trim());
+  const filled = lines.filter(line => line.trim());
+  return filled.filter((line, index) => {
+    if (caption(line)) return false;
+    if (!caption(filled[index - 1]) || !isChordRow(line)) return true;
+    const following = filled[index + 1];
+    return Boolean(following) && !caption(following) && !isChordRow(following) && !/^\s*\[/.test(following);
+  });
+}
+
+/** Find the header rows (song, then artist) that together form the "Artista - Música" file title. */
+function printedIdentity(header: string[], label: string): { title: string; artist: string; rows: string[] } | null {
+  const plain = (value: string) => value.replace(/\s+/g, ' ').trim().toLowerCase();
+  for (let end = 2; end <= header.length; end++)
+    for (let split = 1; split < end; split++) {
+      const title = header.slice(0, split).join(' ');
+      const artist = header.slice(split, end).join(' ');
+      if (plain(label) === plain(`${artist} - ${title}`)) return { title, artist, rows: header.slice(0, end) };
+    }
+  return null;
+}
+
 /** Do not infer a key from the first chord or save the received content. */
 export function songFromPdfText(raw: string, metadataTitle = '', filename = ''): SongSearchResult {
   if (!raw.trim())
@@ -128,10 +165,13 @@ export function songFromPdfText(raw: string, metadataTitle = '', filename = ''):
         ),
       )
       .find(Boolean) || '';
-  let lines = raw
-    .split('\n')
-    .map(line => line.trimEnd())
-    .filter(line => !boilerplate(line) && !/^composi[çc][aã]o\s+de\s*:/i.test(line.trim()));
+  let lines = withoutCredits(
+    raw
+      .split('\n')
+      .map(line => line.trimEnd())
+      .filter(line => line.trim() && !boilerplate(line)),
+  );
+  if (lines.some(line => /parte \d{1,2} de \d{1,2}/i.test(line))) lines = withoutDiagramCaptions(lines);
   const firstChord = lines.findIndex(line => isChordRow(line) || hasWrittenChords(line));
   const candidates = lines
     .slice(0, firstChord < 0 ? 0 : firstChord)
@@ -144,21 +184,21 @@ export function songFromPdfText(raw: string, metadataTitle = '', filename = ''):
         !/^\[.*\]$/.test(line) &&
         !/[|]{2}|^[eEaAgGbBdD]\s*\|/.test(line),
     )
-    .slice(0, 2);
+    .slice(0, 5);
   const labeled = metadataTitle.replace(/\s*[-–—|]\s*Cifra Club\s*$/i, '').trim();
   const heading = candidates[0] || '';
   const separator = heading && labeled.startsWith(`${heading} - `) ? heading.length : labeled.lastIndexOf(' - ');
-  // The print page names the file "Artista - Música", while its header shows the song first.
-  const artistFirst = Boolean(heading && candidates[1]) && labeled.toLowerCase() === `${candidates[1]} - ${heading}`.toLowerCase();
-  const pair = artistFirst
-    ? { title: heading, artist: candidates[1] }
+  // The print page names the file "Artista - Música", while its header shows the song first; both can wrap.
+  const printed = printedIdentity(candidates, labeled);
+  const pair = printed
+    ? printed
     : separator > 0
       ? { title: labeled.slice(0, separator).trim(), artist: labeled.slice(separator + 3).trim() }
       : null;
   const title = (pair?.title || (heading && heading.length <= 200 ? heading : '') || filename.replace(/\.pdf$/i, '').trim()).slice(0, 200);
   const artist = sourceArtist(pair?.artist || candidates[1] || '');
-  const metadataLines = new Set([title, artist].filter(Boolean));
-  lines = lines.filter((line, index) => !(index < 3 && metadataLines.has(line.trim())));
+  const metadataLines = new Set([title, artist, ...(printed?.rows || [])].filter(Boolean));
+  lines = lines.filter((line, index) => !(index < Math.max(3, printed?.rows.length || 0) && metadataLines.has(line.trim())));
   const parsed = parseCifraClubText(lines.join('\n'));
   if (!hasWrittenChords(parsed.content))
     throw new Error('Não encontrei acordes neste PDF. Salve a versão com cifra pelo menu Imprimir, e não a página de somente letra.');

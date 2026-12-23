@@ -206,7 +206,7 @@ const familyOf = ({ key, mode }: { key: string; mode: SongKeyMode }) => (mode ==
  * every plausible reading of the opening chords shares the same key signature, so a
  * chord borrowed in the introduction does not become a false modulation.
  */
-export function estimateOpeningKey(content: string): { key: string; estimate: SongKeyEstimate } | null {
+export function estimateOpeningKey(content: string): { key: string; estimate: SongKeyEstimate; chords: string[] } | null {
   if (!content || content.length > 100_000) return null;
   const chords = chordSegments(content).flatMap(segment => (segment.chord ? [segment.chord] : []));
   for (const size of [16, 12, 8]) {
@@ -219,7 +219,16 @@ export function estimateOpeningKey(content: string): { key: string; estimate: So
     );
     if (!estimate || estimate.borrowedChords.length) continue;
     const key = familyOf(estimate);
-    if (estimate.alternatives.every(alternative => familyOf(alternative) === key)) return { key, estimate };
+    if (estimate.alternatives.every(alternative => familyOf(alternative) === key)) return { key, estimate, chords: chords.slice(0, size) };
   }
   return null;
+}
+
+/** Chords that a major key (or its relative minor) does not explain. Few chords can fit more than one key. */
+export function chordsOutsideKey(chords: string[], key: string): string[] {
+  const root = NOTES[key];
+  return chords.filter(chord => {
+    const evidence = chordEvidence(chord);
+    return evidence !== null && candidateFit(evidence, root, 'major').outside;
+  });
 }

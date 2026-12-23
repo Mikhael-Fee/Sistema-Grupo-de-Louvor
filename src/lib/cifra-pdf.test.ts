@@ -44,6 +44,30 @@ describe('PDF de cifra', () => {
       artist: 'Equipe da fonte',
     });
   });
+  it('junta o nome da música quebrado em duas linhas sem trocar com o artista', () => {
+    const song = songFromPdfText(
+      'Canção de teste (Um Nome\nBem Comprido)\nEquipe da fonte\nComposição de: Pessoa\nTom: C\n[Intro] C F2\nC G\nNossa luz nos guia',
+      'Equipe da fonte - Canção de teste (Um Nome Bem Comprido) - Cifra Club',
+    );
+    expect(song).toMatchObject({ title: 'Canção de teste (Um Nome Bem Comprido)', artist: 'Equipe da fonte' });
+    expect(song.content).toMatch(/^\[Intro\]/);
+  });
+  it('descarta créditos quebrados em mais de uma linha', () => {
+    const song = songFromPdfText(
+      'Canção de teste\nEquipe da fonte\nComposição de: Uma Pessoa / Outra Pessoa /\nNome-Final\nTom: G\n[Intro] G D\nG D\nNossa luz nos guia',
+      'Equipe da fonte - Canção de teste - Cifra Club',
+    );
+    expect(song).toMatchObject({ title: 'Canção de teste', artist: 'Equipe da fonte', originalKey: 'G' });
+    expect(song.content).not.toMatch(/Pessoa|Nome-Final/);
+    expect(song.content).toContain('[Intro] [G] [D]');
+  });
+  it('descarta desenhos de acordes "Parte 1 de 2" sem perder a cifra da letra', () => {
+    const song = songFromPdfText(
+      'Canção\nEquipe\nTom: G\n[Intro] G D\n[Tab - Intro]\nParte 1 de 2\n   G\nParte 2 de 2\n  D\n[Refrão]\nParte 1 de 1\n  C   D\nG D\nNossa luz nos guia\nParte 1 de 1\nC\nSeguimos em paz',
+    );
+    expect(song.content).not.toMatch(/Par|Tab|\bde\b/);
+    expect(song.content).toMatch(/\[Refrão\]\n\[G\]No\[D\]ssa luz nos guia\n\[C\]Seguimos em paz$/);
+  });
   it('remove rodapé e cabeçalho de impressão sem substituir artista por navegação', () => {
     const song = songFromPdfText(
       '08/10/2026, 15:45  Canção - Equipe - Cifra Club\nMenu principal\nCanção\nEquipe\nTom: C\nC G\nUma chama\nhttps://www.cifraclub.com.br/equipe/cancao/  1/2',
