@@ -131,7 +131,7 @@ export function songFromPdfText(raw: string, metadataTitle = '', filename = ''):
   let lines = raw
     .split('\n')
     .map(line => line.trimEnd())
-    .filter(line => !boilerplate(line));
+    .filter(line => !boilerplate(line) && !/^composi[çc][aã]o\s+de\s*:/i.test(line.trim()));
   const firstChord = lines.findIndex(line => isChordRow(line) || hasWrittenChords(line));
   const candidates = lines
     .slice(0, firstChord < 0 ? 0 : firstChord)
@@ -148,7 +148,13 @@ export function songFromPdfText(raw: string, metadataTitle = '', filename = ''):
   const labeled = metadataTitle.replace(/\s*[-–—|]\s*Cifra Club\s*$/i, '').trim();
   const heading = candidates[0] || '';
   const separator = heading && labeled.startsWith(`${heading} - `) ? heading.length : labeled.lastIndexOf(' - ');
-  const pair = separator > 0 ? { title: labeled.slice(0, separator).trim(), artist: labeled.slice(separator + 3).trim() } : null;
+  // The print page names the file "Artista - Música", while its header shows the song first.
+  const artistFirst = Boolean(heading && candidates[1]) && labeled.toLowerCase() === `${candidates[1]} - ${heading}`.toLowerCase();
+  const pair = artistFirst
+    ? { title: heading, artist: candidates[1] }
+    : separator > 0
+      ? { title: labeled.slice(0, separator).trim(), artist: labeled.slice(separator + 3).trim() }
+      : null;
   const title = (pair?.title || (heading && heading.length <= 200 ? heading : '') || filename.replace(/\.pdf$/i, '').trim()).slice(0, 200);
   const artist = sourceArtist(pair?.artist || candidates[1] || '');
   const metadataLines = new Set([title, artist].filter(Boolean));
